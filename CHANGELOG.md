@@ -2,6 +2,9 @@
 
 ## 2026-12-11
 
+- **v1.0.8 Akışkan Kavisli (Liquid-Notch) Yüzer Küre Navbar & Kusursuz Rootsuz Otomatik Güncelleme**:
+  - Alt gezinme çubuğu sıfırdan `OnyxLiquidNavBar` bileşeniyle yenilendi: aktif sekme üzerinde yumuşak içbükey Bezier kavisli yuva, yuva içinde süzülen dairesel küre (*floating orb*), geçiş anında akışkan yay fiziği (*viscous-elastic spring*) ve sıfır yatay sekme kayması.
+  - Rootsuz uygulama içi otomatik güncelleme (`PackageInstaller.Session` + `UPDATE_PACKAGES_WITHOUT_USER_ACTION`) akışı güçlendirildi: ilk seferde izin verildikten sonra geri dönüldüğünde güncelleme `ON_RESUME` ile kendiliğinden devam eder, `"Güncelleme uygulanıyor..."` canlı durum akışı eklendi ve tarayıcıya yönlendiren ikincil buton kaldırıldı.
 - **v1.0.7 Sabit Genişlikli Kayan Navbar, Sade Başlat Düğmesi & Uygulama İçi Otomatik Güncelleme**:
   - Alt navbar (`OnyxFloatingNavBar`) sabit 4 eşit sütunlu `BoxWithConstraints` + arkada kayan kapsül (`animateDpAsState`) yapısına geçirildi; sekmeler arası geçişte ikon kayması ve metin taşması tamamen giderildi.
   - Ana Başlat/Durdur düğmesinin ortasındaki logo kaldırılıp yalnızca net **BAŞLAT / DURDUR** tipografisi bırakıldı (Onyx Prism logosu üst başlıkta ve uygulama simgesinde korunuyor).

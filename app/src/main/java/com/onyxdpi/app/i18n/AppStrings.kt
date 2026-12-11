@@ -158,7 +158,7 @@ private val TurkishStrings = AppStrings(
     scopeAll = "Tüm Uygulamalar", scopeOnlyFormat = "Sadece %d uygulama", scopeExcludeFormat = "%d uygulama hariç",
     autoSetupTitle = "Tek Dokunuşla Otomatik Ayarla", autoSetupSub = "En iyi profil, şifreli DoH ve pil korumasını uygula",
     deviceGuideTitle = "Cihaz Koruması & Güvenlik", deviceGuideSub = "Samsung / Xiaomi arka plan ayarları ve Play Protect bilgisi",
-    updateBannerFormat = "Yeni sürüm mevcut (%s) · Son sürümü indir",
+    updateBannerFormat = "Yeni sürüm hazır (%s) · Şimdi güncelle",
     settingsTitle = "Ayarlar", settingsLiveSub = "Değişiklikler aktif tünele otomatik uygulanır", settingsIdleSub = "Dil, ISS profilleri, şifreli DNS ve sistem seçenekleri",
     sectionTheme = "TEMA", themeSystem = "Sistem", themeDark = "Koyu", themeLight = "Açık",
     sectionLanguage = "UYGULAMA DİLİ (10 DİL)", languageSystem = "Otomatik (Telefon Dili)",
@@ -208,7 +208,7 @@ private val EnglishStrings = AppStrings(
     scopeAll = "All Apps", scopeOnlyFormat = "Only %d apps", scopeExcludeFormat = "Exclude %d apps",
     autoSetupTitle = "One-Tap Auto Setup", autoSetupSub = "Apply best profile, encrypted DoH & battery guard",
     deviceGuideTitle = "Device Guard & Safety", deviceGuideSub = "Samsung / Xiaomi background setup & Play Protect info",
-    updateBannerFormat = "New version available (%s) · Download latest",
+    updateBannerFormat = "New version available (%s) · Update now",
     settingsTitle = "Settings", settingsLiveSub = "Changes apply automatically to the active tunnel", settingsIdleSub = "Language, ISP profiles, encrypted DNS & system options",
     sectionTheme = "THEME", themeSystem = "System", themeDark = "Dark", themeLight = "Light",
     sectionLanguage = "APP LANGUAGE (10 LANGUAGES)", languageSystem = "Auto (Phone Language)",
@@ -258,7 +258,7 @@ private val SpanishStrings = EnglishStrings.copy(
     scopeAll = "Todas las Apps", scopeOnlyFormat = "Solo %d apps", scopeExcludeFormat = "Excluir %d apps",
     autoSetupTitle = "Configuración Automática", autoSetupSub = "Aplica el mejor perfil, DoH cifrado y batería",
     deviceGuideTitle = "Protección y Seguridad", deviceGuideSub = "Ajustes Samsung / Xiaomi y aviso Play Protect",
-    updateBannerFormat = "Nueva versión disponible (%s) · Descargar",
+    updateBannerFormat = "Nueva versión disponible (%s) · Actualizar",
     settingsTitle = "Ajustes", settingsLiveSub = "Los cambios se aplican automáticamente", settingsIdleSub = "Idioma, perfiles DPI, DNS cifrado y sistema",
     sectionTheme = "TEMA", themeSystem = "Sistema", themeDark = "Oscuro", themeLight = "Claro",
     sectionLanguage = "IDIOMA DE LA APP (10 IDIOMAS)", languageSystem = "Automático (Idioma del teléfono)",
@@ -271,8 +271,8 @@ private val SpanishStrings = EnglishStrings.copy(
     presetDiscord = "Seleccionar Discord y Navegadores", searchAppsHint = "Buscar aplicación...",
     allAppsActiveTitle = "Todas las Apps Activas", allAppsActiveBody = "Discord, navegadores y demás apps pasan automáticamente por el bypass DPI local.",
     updatesTitle = "Actualizaciones", checkingUpdates = "Comprobando última versión en GitHub...",
-    newVersionReadyFormat = "Actualización Disponible · %s", downloadingApkFormat = "Descargando APK... %d%% (%s)",
-    installApkBtn = "Instalar APK", downloadAndInstallBtn = "Descargar e Instalar", openOnGithubBtn = "Abrir en GitHub",
+    newVersionReadyFormat = "Actualización Disponible · %s", downloadingApkFormat = "Actualizando... %d%% (%s)",
+    installApkBtn = "Completar Actualización", downloadAndInstallBtn = "Actualizar Ahora", openOnGithubBtn = "Abrir en GitHub",
     upToDateTitle = "Tienes la Última Versión", installedVersionFormat = "Versión instalada: v%s",
     checkAgainBtn = "Comprobar de Nuevo", retryBtn = "Reintentar", openGithubBtn = "Abrir GitHub", releaseHistoryHeader = "HISTORIAL DE VERSIONES",
     guideScreenTitle = "Guía del Dispositivo", detectedBrandFormat = "Dispositivo detectado: %s",
@@ -283,8 +283,8 @@ private val SpanishStrings = EnglishStrings.copy(
     playProtectBody = "Como OnyxDPI es código abierto distribuido gratis en GitHub, Android puede mostrar 'Desarrollador desconocido'. Toca 'Más detalles → Instalar de todas formas' con total seguridad.",
     permDialogTitle = "Permisos Iniciales", permDialogBody = "OnyxDPI solo necesita estos permisos una vez. Al aceptarlos, no volverá a preguntar:",
     permGranted = "Concedido", permGrantBtn = "Conceder Permisos", permDontAskBtn = "No preguntar más",
-    updateDialogTitleFormat = "Nueva Versión (%s)", updateDialogBody = "Hay una nueva versión de OnyxDPI en GitHub. Descarga el APK actualizado.",
-    updateDialogDownload = "Descargar Última", updateDialogLater = "Luego"
+    updateDialogTitleFormat = "Nueva Versión (%s)", updateDialogBody = "Hay una nueva versión de OnyxDPI lista. Actualiza directamente con un toque.",
+    updateDialogDownload = "Actualizar Ahora", updateDialogLater = "Luego"
 )
 
 private val GermanStrings = EnglishStrings.copy(
@@ -299,11 +299,11 @@ private val GermanStrings = EnglishStrings.copy(
     settingsTitle = "Einstellungen", sectionTheme = "DESIGN", themeSystem = "System", themeDark = "Dunkel", themeLight = "Hell",
     sectionLanguage = "APP-SPRACHE (10 SPRACHEN)", languageSystem = "Automatisch (Systemsprache)",
     quicSwitchTitle = "QUIC (UDP/443) blockieren", notifSwitchTitle = "Benachrichtigungssteuerung", bootSwitchTitle = "Autostart beim Hochfahren",
-    updateDialogTitleFormat = "Neue Version verfügbar (%s)", updateDialogDownload = "Herunterladen", updateDialogLater = "Später",
+    updateDialogTitleFormat = "Neue Version verfügbar (%s)", updateDialogDownload = "Jetzt aktualisieren", updateDialogLater = "Später",
     appsTitle = "App-Auswahl", modeAll = "Alle", modeOnly = "Nur Gewählte", modeExclude = "Ausschließen",
     presetDiscord = "Discord & Browser automatisch wählen", searchAppsHint = "Apps suchen...",
     updatesTitle = "Updates", checkingUpdates = "Suche nach Updates auf GitHub...",
-    newVersionReadyFormat = "Update verfügbar · %s", downloadAndInstallBtn = "Herunterladen & Installieren",
+    newVersionReadyFormat = "Update verfügbar · %s", downloadAndInstallBtn = "Jetzt aktualisieren",
     upToDateTitle = "Aktuellste Version installiert", checkAgainBtn = "Erneut prüfen",
     permDialogTitle = "Erste Berechtigungen", permGrantBtn = "Erlauben", permDontAskBtn = "Nicht mehr fragen"
 )

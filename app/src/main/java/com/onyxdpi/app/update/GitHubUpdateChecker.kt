@@ -48,7 +48,9 @@ sealed class UpdateCheckResult {
 
 sealed class ApkDownloadState {
     data object Idle : ApkDownloadState()
+    data object WaitingPermission : ApkDownloadState()
     data class Downloading(val progress: Float, val downloadedBytes: Long, val totalBytes: Long) : ApkDownloadState()
+    data object Installing : ApkDownloadState()
     data class ReadyToInstall(val apkFile: File) : ApkDownloadState()
     data class Failed(val message: String) : ApkDownloadState()
 }
@@ -166,12 +168,14 @@ object GitHubUpdateChecker {
 
         if (!canRequestPackageInstalls(context)) {
             openInstallPermissionSettings(context)
-            onProgress(ApkDownloadState.Failed("Güncelleme için 'Bilinmeyen uygulamaları yükle' iznini açıp tekrar dokun."))
+            onProgress(ApkDownloadState.WaitingPermission)
             return@withContext false
         }
 
+        SelfUpdateReceiver.clearOutcome()
         var conn: HttpURLConnection? = null
         var session: PackageInstaller.Session? = null
+        var sessionOpened = false
         try {
             onProgress(ApkDownloadState.Downloading(0f, 0L, release.apkSizeBytes))
             conn = openFollowingRedirects(urlStr)
@@ -192,6 +196,7 @@ object GitHubUpdateChecker {
             }
             val sessionId = installer.createSession(params)
             session = installer.openSession(sessionId)
+            sessionOpened = true
 
             var written = 0L
             var lastEmitMs = 0L
@@ -218,7 +223,7 @@ object GitHubUpdateChecker {
                 }
             }
 
-            onProgress(ApkDownloadState.Downloading(1f, written, totalBytes.coerceAtLeast(written)))
+            onProgress(ApkDownloadState.Installing)
 
             val callbackIntent = Intent(context, SelfUpdateReceiver::class.java)
             val pendingFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -230,15 +235,18 @@ object GitHubUpdateChecker {
             session.commit(pending.intentSender)
             session.close()
             session = null
-            onProgress(ApkDownloadState.Idle)
             true
-        } catch (_: Exception) {
+        } catch (e: Exception) {
             try {
                 session?.abandon()
                 session?.close()
             } catch (_: Exception) {
             }
-            // Fallback to cached FileProvider installer on OEM ROMs that restrict PackageInstaller sessions
+            if (!sessionOpened && e is java.io.IOException) {
+                onProgress(ApkDownloadState.Failed("Bağlantı hatası: ${e.message ?: "İnternet bağlantını kontrol et"}"))
+                return@withContext false
+            }
+            // Fallback to private cache FileProvider installer on OEM ROMs that restrict PackageInstaller sessions
             val file = downloadApk(context, release, onProgress)
             if (file != null) {
                 launchApkInstaller(context, file)

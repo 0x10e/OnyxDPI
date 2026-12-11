@@ -19,7 +19,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.InstallMobile
 import androidx.compose.material.icons.rounded.Refresh
@@ -208,6 +207,25 @@ fun UpdatesScreen(
                         Spacer(modifier = Modifier.height(14.dp))
 
                         when (downloadState) {
+                            is ApkDownloadState.WaitingPermission -> {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(vertical = 6.dp)
+                                ) {
+                                    CircularProgressIndicator(
+                                        color = OnyxColors.ConnectingAmber,
+                                        strokeWidth = 2.dp,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Text(
+                                        text = "Uygulama içi güncelleme iznini aç — dönünce otomatik başlayacak...",
+                                        fontSize = 12.sp,
+                                        color = OnyxColors.ConnectingAmber
+                                    )
+                                }
+                            }
+
                             is ApkDownloadState.Downloading -> {
                                 val pct = (downloadState.progress * 100).toInt().coerceIn(0, 100)
                                 Text(
@@ -226,6 +244,26 @@ fun UpdatesScreen(
                                     color = OnyxColors.ActiveEmerald,
                                     trackColor = OnyxColors.SurfaceElevated
                                 )
+                            }
+
+                            is ApkDownloadState.Installing -> {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(vertical = 8.dp)
+                                ) {
+                                    CircularProgressIndicator(
+                                        color = OnyxColors.ActiveEmerald,
+                                        strokeWidth = 2.2.dp,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Text(
+                                        text = s.installApkBtn + "...",
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = OnyxColors.ActiveEmerald
+                                    )
+                                }
                             }
 
                             is ApkDownloadState.ReadyToInstall -> {
@@ -275,23 +313,6 @@ fun UpdatesScreen(
                                     Text(s.downloadAndInstallBtn, fontWeight = FontWeight.SemiBold)
                                 }
                             }
-                        }
-
-                        Spacer(modifier = Modifier.height(8.dp))
-                        OutlinedButton(
-                            onClick = { GitHubUpdateChecker.openReleasesInBrowser(context, latest.htmlUrl) },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, OnyxColors.BorderStrong)
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                                contentDescription = null,
-                                tint = OnyxColors.TextPrimary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(s.openOnGithubBtn, color = OnyxColors.TextPrimary)
                         }
                     }
                 }

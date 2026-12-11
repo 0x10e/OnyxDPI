@@ -168,8 +168,8 @@ object OnyxNotificationManager {
 
         val notification = NotificationCompat.Builder(context, UPDATE_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_onyx_shield)
-            .setContentTitle("Yeni OnyxDPI Sürümü Mevcut ($versionTag)")
-            .setContentText("Son sürümü indirmek ve kurmak için dokun.")
+            .setContentTitle("Yeni OnyxDPI Sürümü Hazır ($versionTag)")
+            .setContentText("Uygulamayı tek dokunuşla güncellemek için dokun.")
             .setContentIntent(openUpdatesIntent)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)

@@ -3,6 +3,7 @@ package com.onyxdpi.app.service
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
+import android.net.IpPrefix
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
@@ -16,9 +17,12 @@ import com.onyxdpi.app.model.AppFilterMode
 import com.onyxdpi.app.model.OnyxSettings
 import com.onyxdpi.app.model.TunnelState
 import com.onyxdpi.app.model.TunnelStatus
+import com.onyxdpi.app.model.WebsiteFilterMode
 import com.onyxdpi.app.nativeengine.ByeDpiBridge
 import com.onyxdpi.app.nativeengine.HevTunnelBridge
 import com.onyxdpi.app.util.CommandLineSplitter
+import com.onyxdpi.app.util.DomainHelper
+import com.onyxdpi.app.util.PublicRouteTable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -30,6 +34,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.File
+import java.net.Inet6Address
 import java.net.InetAddress
 import java.net.ServerSocket
 
@@ -203,10 +208,17 @@ class OnyxTunnelService : VpnService() {
             val dohPort = localDoh.start()
             dohProxy = localDoh
 
-            // 2. Pick a free local loopback TCP port for ByeDPI SOCKS5 engine
+            // 2. Pick a free local loopback TCP port for ByeDPI SOCKS5 engine and apply website rules
             val socksPort = allocateLoopbackPort()
+            val hostsFilePath = writeHostsFileIfNeeded(settings)
+            val effectiveArgs = DomainHelper.applyWebsiteFilterToArgs(
+                baseArgs = settings.effectiveByeDpiArgs(),
+                mode = settings.websiteFilterMode,
+                hostsFilePath = hostsFilePath,
+                domains = settings.customWebsites
+            )
             val argv = CommandLineSplitter.buildByeDpiArgv(
-                rawArgs = settings.effectiveByeDpiArgs(),
+                rawArgs = effectiveArgs,
                 listenHost = "127.0.0.1",
                 listenPort = socksPort
             )
@@ -217,8 +229,9 @@ class OnyxTunnelService : VpnService() {
                 throw IllegalStateException("ByeDPI motoru başlatılamadı. Özel komut satırı parametrelerini kontrol et.")
             }
 
-            // 4. Establish local Android TUN interface (tracks active Wi-Fi/4.5G/5G automatically)
-            val pfd = establishTunnel(settings)
+            // 4. Establish local Android TUN interface (excludes Hotspot/LAN & only enables IPv6 when real IPv6 exists)
+            val enableIpv6 = hasGlobalIpv6OnActiveNetwork()
+            val pfd = establishTunnel(settings, enableIpv6)
                 ?: throw IllegalStateException("Yerel tünel izni alınamadı. Lütfen tekrar Başlat'a dokun.")
             tunInterface = pfd
 
@@ -229,7 +242,7 @@ class OnyxTunnelService : VpnService() {
             registerNetworkWatcher()
 
             // 5. Write hev-socks5-tunnel YAML config and start lwIP userspace bridge
-            val configFile = writeHevConfig(socksPort)
+            val configFile = writeHevConfig(socksPort, enableIpv6)
             val tunnelStarted = HevTunnelBridge.TProxyStartService(configFile.absolutePath, pfd.fd)
             if (!tunnelStarted) {
                 throw IllegalStateException("Yerel tünel köprüsü (lwIP) başlatılamadı.")
@@ -363,16 +376,72 @@ class OnyxTunnelService : VpnService() {
         }
     }
 
-    private fun establishTunnel(settings: OnyxSettings): ParcelFileDescriptor? {
+    private fun writeHostsFileIfNeeded(settings: OnyxSettings): String? {
+        if (settings.websiteFilterMode == WebsiteFilterMode.ALL_SITES || settings.customWebsites.isEmpty()) {
+            return null
+        }
+        val cleanDomains = settings.customWebsites
+            .mapNotNull { DomainHelper.normalizeDomain(it) }
+            .distinct()
+            .sorted()
+        if (cleanDomains.isEmpty()) return null
+        val file = File(cacheDir, "onyxdpi_hosts.txt")
+        file.writeText(cleanDomains.joinToString("\n") + "\n")
+        return file.absolutePath
+    }
+
+    private fun hasGlobalIpv6OnActiveNetwork(): Boolean {
+        return try {
+            val cm = getSystemService(ConnectivityManager::class.java) ?: return false
+            val activeNet = cm.activeNetwork ?: return false
+            val caps = cm.getNetworkCapabilities(activeNet) ?: return false
+            if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)) return false
+            val lp = cm.getLinkProperties(activeNet) ?: return false
+            lp.linkAddresses.any { linkAddr ->
+                val addr = linkAddr.address
+                if (addr is Inet6Address && !addr.isLoopbackAddress && !addr.isLinkLocalAddress && !addr.isSiteLocalAddress && !addr.isMulticastAddress) {
+                    val b0 = addr.address[0].toInt() and 0xFF
+                    // Exclude Unique Local (fc00::/7); accept global unicast (2000::/3)
+                    (b0 and 0xE0) == 0x20
+                } else {
+                    false
+                }
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun establishTunnel(settings: OnyxSettings, enableIpv6: Boolean): ParcelFileDescriptor? {
         val builder = Builder()
             .setSession("OnyxDPI")
             .setMtu(TUN_MTU)
-            .addAddress(TUN_IPV4, 24)
-            .addAddress(TUN_IPV6, 120)
-            .addRoute("0.0.0.0", 0)
-            .addRoute("::", 0)
+            .addAddress(TUN_IPV4, 30)
             .addDnsServer(TUN_DNS_IPV4)
-            .addDnsServer("1.1.1.1")
+            .allowBypass()
+
+        // Route ONLY public internet into the TUN so Wi-Fi Hotspot (192.168.43.x / 192.168.x.x /
+        // 172.16.x.x / 10.x.x.x), USB tethering, Chromecast, and local routers work untouched.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            builder.addRoute("0.0.0.0", 0)
+            for (cidr in PublicRouteTable.EXCLUDED_IPV4_SUBNETS) {
+                try {
+                    builder.excludeRoute(IpPrefix(InetAddress.getByName(cidr.address), cidr.prefixLength))
+                } catch (_: Exception) {
+                }
+            }
+        } else {
+            for (cidr in PublicRouteTable.PUBLIC_IPV4_ROUTES) {
+                builder.addRoute(cidr.address, cidr.prefixLength)
+            }
+        }
+
+        // Only attach IPv6 when the real underlying network actually has global routable IPv6
+        // (prevents ENETUNREACH website stalls on IPv4-only Turkish Wi-Fi & 4.5G networks)
+        if (enableIpv6) {
+            builder.addAddress(TUN_IPV6, 120)
+            builder.addRoute("2000::", 3)
+        }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             builder.setMetered(false)
@@ -381,12 +450,14 @@ class OnyxTunnelService : VpnService() {
         when (settings.appFilterMode) {
             AppFilterMode.ALL_APPS -> {
                 safeAddDisallowed(builder, packageName)
+                disallowTetheringPackages(builder)
             }
 
             AppFilterMode.ONLY_SELECTED -> {
                 val allowed = settings.selectedPackages.filter { it != packageName }
                 if (allowed.isEmpty()) {
                     safeAddDisallowed(builder, packageName)
+                    disallowTetheringPackages(builder)
                 } else {
                     var addedAny = false
                     for (pkg in allowed) {
@@ -396,12 +467,14 @@ class OnyxTunnelService : VpnService() {
                     }
                     if (!addedAny) {
                         safeAddDisallowed(builder, packageName)
+                        disallowTetheringPackages(builder)
                     }
                 }
             }
 
             AppFilterMode.EXCLUDE_SELECTED -> {
                 safeAddDisallowed(builder, packageName)
+                disallowTetheringPackages(builder)
                 for (pkg in settings.selectedPackages) {
                     if (pkg != packageName) {
                         safeAddDisallowed(builder, pkg)
@@ -411,6 +484,12 @@ class OnyxTunnelService : VpnService() {
         }
 
         return builder.establish()
+    }
+
+    private fun disallowTetheringPackages(builder: Builder) {
+        for (pkg in PublicRouteTable.TETHERING_SYSTEM_PACKAGES) {
+            safeAddDisallowed(builder, pkg)
+        }
     }
 
     private fun safeAddAllowed(builder: Builder, pkg: String): Boolean {
@@ -429,21 +508,21 @@ class OnyxTunnelService : VpnService() {
         }
     }
 
-    private fun writeHevConfig(socksPort: Int): File {
+    private fun writeHevConfig(socksPort: Int, enableIpv6: Boolean): File {
+        val ipv6Line = if (enableIpv6) "\n              ipv6: '$TUN_IPV6'" else ""
         val yaml = """
             tunnel:
               mtu: $TUN_MTU
-              ipv4: $TUN_IPV4
-              ipv6: '$TUN_IPV6'
+              ipv4: $TUN_IPV4$ipv6Line
             socks5:
               port: $socksPort
               address: 127.0.0.1
               udp: 'udp'
             misc:
               task-stack-size: 65536
-              tcp-buffer-size: 32768
+              tcp-buffer-size: 65536
               udp-recv-buffer-size: 131072
-              max-session-count: 160
+              max-session-count: 512
               connect-timeout: 10000
               tcp-read-write-timeout: 120000
               udp-read-write-timeout: 45000
@@ -473,6 +552,7 @@ class OnyxTunnelService : VpnService() {
             .build()
         val cb = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
+                dohProxy?.clearCache()
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP_MR1) {
                     try {
                         // Let Android track its validated default network seamlessly (never pin to a dead link)
@@ -559,9 +639,9 @@ class OnyxTunnelService : VpnService() {
 
     companion object {
         private const val TAG = "OnyxDPI-Service"
-        private const val TUN_MTU = 8500
-        private const val TUN_IPV4 = "10.10.0.1"
-        private const val TUN_DNS_IPV4 = "10.10.0.2"
+        private const val TUN_MTU = 1500
+        private const val TUN_IPV4 = "198.18.0.1"
+        private const val TUN_DNS_IPV4 = "198.18.0.2"
         private const val TUN_IPV6 = "fd00:10:10::1"
 
         const val ACTION_START = "com.onyxdpi.app.ACTION_START"

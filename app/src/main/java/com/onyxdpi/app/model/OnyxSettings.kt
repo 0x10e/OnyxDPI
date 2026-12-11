@@ -9,6 +9,8 @@ data class OnyxSettings(
     val autoStartOnBoot: Boolean = false,
     val appFilterMode: AppFilterMode = AppFilterMode.ALL_APPS,
     val selectedPackages: Set<String> = emptySet(),
+    val websiteFilterMode: WebsiteFilterMode = WebsiteFilterMode.ALL_SITES,
+    val customWebsites: Set<String> = emptySet(),
     val startupPermissionsDismissed: Boolean = false,
     val language: AppLanguage = AppLanguage.SYSTEM,
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,

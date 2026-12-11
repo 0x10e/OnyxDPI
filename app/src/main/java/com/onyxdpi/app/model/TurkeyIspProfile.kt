@@ -14,26 +14,26 @@ enum class TurkeyIspProfile(
     AUTO_TURKEY(
         id = "auto_turkey",
         displayName = "Otomatik · Tüm Türkiye",
-        subtitle = "TT, Superonline, Turkcell, Vodafone ve TurkNet için akıllı kademeli bypass",
-        defaultArgs = "-L3 -T3 -s1 -r1+s -Mh,d,r -At,r,s -d2 -r1+s -At,r,s -o1+s -r1+s -At,r,s -f-1 -t5 -r1+s -An"
+        subtitle = "TT, Superonline, Turkcell, Vodafone ve TurkNet için dengeli akıllı bypass",
+        defaultArgs = "-L3 -T2 -s1 -At,r,s -d2 -r1+s -At,r,s -f-1 -t5 -r1+s -At,r,s -o1+s -r1+s -An"
     ),
     TURK_TELEKOM(
         id = "turk_telekom",
         displayName = "Türk Telekom / TT Mobil",
-        subtitle = "Hızlı TLS kayıt + TCP parçalama ve düşük gecikmeli fallback",
-        defaultArgs = "-L3 -T3 -s1 -r1+s -Mh,d,r -At,r -d1 -r1+s -At,r -f-1 -t5 -r1+s -An"
+        subtitle = "Temiz TCP parçalama ve hızlı TLS kayıt fallback",
+        defaultArgs = "-L3 -T2 -s1 -At,r,s -d1 -r1+s -At,r,s -f-1 -t5 -r1+s -An"
     ),
     SUPERONLINE(
         id = "superonline",
         displayName = "Superonline / Turkcell",
-        subtitle = "Agresif DPI için OOB, DisOOB, TLS bölme ve sahte TTL paketi",
-        defaultArgs = "-L3 -T3 -r1+s -s1 -At,r,s -o1+s -r1+s -At,r,s -q1 -r1+s -At,r,s -f-1 -t4 -r1+s -d2 -At,r,s -An"
+        subtitle = "Agresif DPI için TLS bölme, sahte TTL ve OOB yedeği",
+        defaultArgs = "-L3 -T2 -s1 -r1+s -At,r,s -f-1 -t4 -r1+s -At,r,s -o1+s -r1+s -At,r,s -d2 -r1+s -An"
     ),
     VODAFONE_TURKNET(
         id = "vodafone_turknet",
         displayName = "Vodafone / TurkNet / Kablonet",
-        subtitle = "SNI içi bölme ve hafif disorder ile sıfır gecikme",
-        defaultArgs = "-L3 -T3 -s1+s -r1+s -Mh,d,r -At,r -d2 -r1+s -An"
+        subtitle = "Temiz SNI bölme ve hafif disorder ile sıfır gecikme",
+        defaultArgs = "-L3 -T2 -s1+s -At,r,s -d2 -r1+s -An"
     ),
     CLASSIC_TR(
         id = "classic_tr",

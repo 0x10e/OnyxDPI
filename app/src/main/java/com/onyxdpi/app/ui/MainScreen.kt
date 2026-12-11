@@ -92,6 +92,7 @@ import com.onyxdpi.app.model.AppFilterMode
 import com.onyxdpi.app.model.OnyxSettings
 import com.onyxdpi.app.model.TunnelState
 import com.onyxdpi.app.model.TunnelStatus
+import com.onyxdpi.app.model.WebsiteFilterMode
 import com.onyxdpi.app.ui.components.OnyxPrismMark
 import com.onyxdpi.app.ui.theme.OnyxColors
 import com.onyxdpi.app.util.ActiveNetworkType
@@ -500,10 +501,15 @@ fun MainScreen(
 
                     HorizontalDivider(color = OnyxColors.BorderHairline, thickness = 1.dp)
 
-                    val filterSummary = when (settings.appFilterMode) {
+                    val appPart = when (settings.appFilterMode) {
                         AppFilterMode.ALL_APPS -> s.scopeAll
                         AppFilterMode.ONLY_SELECTED -> String.format(s.scopeOnlyFormat, settings.selectedPackages.size)
                         AppFilterMode.EXCLUDE_SELECTED -> String.format(s.scopeExcludeFormat, settings.selectedPackages.size)
+                    }
+                    val filterSummary = if (settings.websiteFilterMode != WebsiteFilterMode.ALL_SITES && settings.customWebsites.isNotEmpty()) {
+                        "$appPart · ${settings.customWebsites.size} site"
+                    } else {
+                        appPart
                     }
                     QuickActionRow(
                         title = s.appScopeRow,

@@ -2,6 +2,14 @@
 
 ## 2026-12-11
 
+- **v1.0.11 Web Sitesi Ekleme, Wi-Fi Hotspot Koruması & Web Sitesi Kararlılık Düzeltmeleri**:
+  - **Web Siteleri Ekleme**: `Uygulama` sekmesine **Uygulamalar | Web Siteleri** seçicisi eklendi. Kullanıcılar alan adı (`discord.com`, `roblox.com`, `wattpad.com`, `turkiye.gov.tr` vb.) ekleyip **Sadece Ekli** veya **Hariç Tut** modunda yerel ByeDPI `-H` kuralıyla yönetebilir; hızlı ekleme çipleri eklendi.
+  - **Wi-Fi Hotspot & Yerel Ağ Düzeltmesi**: Tünel `198.18.0.1/30` (RFC 2544) aralığına taşındı, `allowBypass()` etkinleştirildi ve tüm Hotspot/LAN alt ağları (`192.168.0.0/16`, `172.16.0.0/12`, `10.0.0.0/8`, `169.254.0.0/16`, multicast) ile Android tethering/hotspot sistem paketleri tünel dışında bırakıldı; diğer cihazlar hotspot'a sorunsuz bağlanır.
+  - **Web Sitesi Açılma Hataları Giderildi**:
+    - Sahte IPv6 tünelinin IPv4-only Wi-Fi/4.5G ağlarında oluşturduğu `ENETUNREACH` takılmaları gerçek global IPv6 algılamasıyla kaldırıldı.
+    - `TUN_MTU` `8500 → 1500` olarak düzeltildi, ByeDPI tamponu `16 KB` (`max_open=512`), `hev-socks5-tunnel` oturum limiti `160 → 512` ve `LocalDohProxy` eşzamanlılık limiti `24 → 48` yapılarak çok sekmeli tarayıcı tıkanmaları önlendi.
+    - Normal sitelerde `400 Bad Request` / bağlantı düşmesine yol açan `-Mh,d,r` başlık bozması varsayılan profillerden çıkarıldı; temiz `-s1` + `-T2` hızlı geçiş + `-An` doğrudan yedekleme eklendi.
+    - Ağ değişiminde (Wi-Fi ↔ 4.5G) eski CDN IP'lerini önlemek için DNS önbelleği otomatik temizlenir.
 - **v1.0.10 Eşmerkezli Kusursuz Liquid Navbar & Başlat/Durdur Geçiş Animasyonları**:
   - `OnyxLiquidNavBar` eğri geometrisi yeniden hesaplandı: 44dp yüzer küre ile içbükey Bezier yuvası arasında her açıda eşmerkezli `~6dp` temiz boşluk oluşturuldu, sol/sağ kenar sıkışması ve bulanık parlama taşması kaldırıldı, aktif ikon font ölçeğinden bağımsız olarak kürenin tam merkezine kilitlendi.
   - Ana **BAŞLAT / DURDUR** düğmesine akıcı geçiş animasyonları eklendi: başlatırken dışa doğru genişleyen zümrüt şok dalgası + saat yönünde kilitlenen çevre halkası + yaylı oturma, bağlanırken çevreleyen ışık yayı, durdururken geri sarılan halka + içe çekilen gevşeme dalgası ve yönlü metin geçişi (beklemede `%0` GPU).

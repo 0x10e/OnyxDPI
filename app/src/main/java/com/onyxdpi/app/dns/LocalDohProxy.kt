@@ -35,7 +35,7 @@ class LocalDohProxy(
     )
 
     private val cache = ConcurrentHashMap<DnsPacketParser.QueryKey, CacheEntry>()
-    private val concurrencyLimit = Semaphore(permits = 24)
+    private val concurrencyLimit = Semaphore(permits = 48)
     private val preferredEndpointIdx = AtomicInteger(0)
     private val resolvedCount = AtomicLong(0L)
 
@@ -99,6 +99,10 @@ class LocalDohProxy(
 
         Log.i(TAG, "LocalDoH proxy started on 127.0.0.1:${udpSocket.localPort} (${provider.displayName})")
         return udpSocket.localPort
+    }
+
+    fun clearCache() {
+        cache.clear()
     }
 
     fun stop() {

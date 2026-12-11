@@ -661,6 +661,24 @@ class MainActivity : ComponentActivity() {
                                                         settingsRepo.setSelectedPackages(pkgs)
                                                         restartIfActive()
                                                     }
+                                                },
+                                                onChangeWebsiteFilterMode = { mode ->
+                                                    scope.launch {
+                                                        settingsRepo.setWebsiteFilterMode(mode)
+                                                        restartIfActive()
+                                                    }
+                                                },
+                                                onAddWebsites = { domains ->
+                                                    scope.launch {
+                                                        settingsRepo.addWebsites(domains)
+                                                        restartIfActive()
+                                                    }
+                                                },
+                                                onRemoveWebsite = { domain ->
+                                                    scope.launch {
+                                                        settingsRepo.removeWebsite(domain)
+                                                        restartIfActive()
+                                                    }
                                                 }
                                             )
 

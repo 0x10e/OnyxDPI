@@ -57,7 +57,7 @@ fun UpdatesScreen(
     downloadState: ApkDownloadState,
     onCheckNow: () -> Unit,
     onDownloadAndInstall: (GitHubReleaseInfo) -> Unit,
-    onInstallReadyApk: (java.io.File) -> Unit,
+    onInstallReadyApk: (ApkDownloadState.ReadyToInstall) -> Unit,
 ) {
     val context = LocalContext.current
     val s = LocalStrings.current
@@ -268,7 +268,7 @@ fun UpdatesScreen(
 
                             is ApkDownloadState.ReadyToInstall -> {
                                 Button(
-                                    onClick = { onInstallReadyApk(downloadState.apkFile) },
+                                    onClick = { onInstallReadyApk(downloadState) },
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(12.dp),
                                     colors = ButtonDefaults.buttonColors(

@@ -190,6 +190,9 @@ class MainActivity : ComponentActivity() {
 
                     LaunchedEffect(selfUpdateOutcome) {
                         when (val out = selfUpdateOutcome) {
+                            is SelfUpdateOutcome.PendingConfirmation -> {
+                                GitHubUpdateChecker.launchConfirmIntentFromActivity(this@MainActivity, out.confirmIntent)
+                            }
                             is SelfUpdateOutcome.Cancelled,
                             is SelfUpdateOutcome.Succeeded -> {
                                 apkDownloadState = ApkDownloadState.Idle
@@ -199,7 +202,7 @@ class MainActivity : ComponentActivity() {
                                 apkDownloadState = ApkDownloadState.Failed(out.message)
                                 SelfUpdateReceiver.clearOutcome()
                             }
-                            is SelfUpdateOutcome.PendingConfirmation, null -> Unit
+                            null -> Unit
                         }
                     }
 
@@ -229,7 +232,7 @@ class MainActivity : ComponentActivity() {
                                     pendingSelfUpdateRelease = null
                                     scope.launch {
                                         GitHubUpdateChecker.selfUpdateInApp(
-                                            context = this@MainActivity,
+                                            activity = this@MainActivity,
                                             release = queuedUpdate,
                                             onProgress = { state ->
                                                 runOnUiThread { apkDownloadState = state }
@@ -398,7 +401,7 @@ class MainActivity : ComponentActivity() {
                         }
                         scope.launch {
                             GitHubUpdateChecker.selfUpdateInApp(
-                                context = this@MainActivity,
+                                activity = this@MainActivity,
                                 release = release,
                                 onProgress = { state ->
                                     runOnUiThread { apkDownloadState = state }
@@ -435,6 +438,7 @@ class MainActivity : ComponentActivity() {
                         } else if (!tunnelState.isRunning && snap.showNotification) {
                             OnyxNotificationManager.showStandbyNotification(this@MainActivity)
                         }
+                        GitHubUpdateChecker.cleanCachedUpdates(this@MainActivity)
                         runUpdateCheck(showPromptIfNew = true)
                     }
 
@@ -665,8 +669,13 @@ class MainActivity : ComponentActivity() {
                                                 downloadState = apkDownloadState,
                                                 onCheckNow = { runUpdateCheck(showPromptIfNew = false) },
                                                 onDownloadAndInstall = ::downloadAndInstall,
-                                                onInstallReadyApk = { file ->
-                                                    GitHubUpdateChecker.launchApkInstaller(this@MainActivity, file)
+                                                onInstallReadyApk = { ready ->
+                                                    val launched = ready.confirmIntent?.let {
+                                                        GitHubUpdateChecker.launchConfirmIntentFromActivity(this@MainActivity, it)
+                                                    } ?: false
+                                                    if (!launched) {
+                                                        GitHubUpdateChecker.launchApkInstaller(this@MainActivity, ready.apkFile)
+                                                    }
                                                 }
                                             )
 
@@ -718,10 +727,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        SelfUpdateReceiver.isActivityInForeground = true
         TunnelController.setUiVisible(true)
     }
 
     override fun onStop() {
+        SelfUpdateReceiver.isActivityInForeground = false
         TunnelController.setUiVisible(false)
         super.onStop()
     }

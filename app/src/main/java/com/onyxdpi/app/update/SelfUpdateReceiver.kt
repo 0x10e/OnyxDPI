@@ -11,16 +11,16 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 sealed class SelfUpdateOutcome {
-    data object PendingConfirmation : SelfUpdateOutcome()
+    data class PendingConfirmation(val confirmIntent: Intent) : SelfUpdateOutcome()
     data object Succeeded : SelfUpdateOutcome()
     data object Cancelled : SelfUpdateOutcome()
     data class Failed(val message: String) : SelfUpdateOutcome()
 }
 
 /**
- * Receives rootless PackageInstaller.Session commit callbacks and launches Android's
- * in-place 1-tap update confirmation right over OnyxDPI (or completes silently on Android 12+
- * once OnyxDPI is its own installer of record).
+ * Receives rootless PackageInstaller.Session commit callbacks.
+ * Emits PendingConfirmation with the system confirmIntent so the foreground MainActivity
+ * can launch it directly (bypassing Android 14+ BAL and Xiaomi/Samsung background popup blocks).
  */
 class SelfUpdateReceiver : BroadcastReceiver() {
 
@@ -29,7 +29,6 @@ class SelfUpdateReceiver : BroadcastReceiver() {
         val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
         when (status) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
-                _outcome.value = SelfUpdateOutcome.PendingConfirmation
                 val confirmIntent: Intent? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
                 } else {
@@ -37,12 +36,17 @@ class SelfUpdateReceiver : BroadcastReceiver() {
                     intent.getParcelableExtra(Intent.EXTRA_INTENT)
                 }
                 if (confirmIntent != null) {
-                    confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    try {
-                        context.startActivity(confirmIntent)
-                    } catch (e: Exception) {
-                        _outcome.value = SelfUpdateOutcome.Failed(e.message ?: "Kurulum ekranı açılamadı")
+                    _outcome.value = SelfUpdateOutcome.PendingConfirmation(confirmIntent)
+                    // Only attempt receiver-side launch if app is not currently in foreground
+                    if (!isActivityInForeground) {
+                        confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        try {
+                            context.startActivity(confirmIntent)
+                        } catch (_: Exception) {
+                        }
                     }
+                } else {
+                    _outcome.value = SelfUpdateOutcome.Failed("Kurulum onay penceresi alınamadı")
                 }
             }
 
@@ -60,12 +64,16 @@ class SelfUpdateReceiver : BroadcastReceiver() {
                     ?.takeIf { it.isNotBlank() }
                     ?: "Güncelleme tamamlanamadı (kod: $status)"
                 _outcome.value = SelfUpdateOutcome.Failed(msg)
-                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
             }
         }
     }
 
     companion object {
+        const val ACTION_INSTALL_COMMIT = "com.onyxdpi.app.action.SELF_UPDATE_COMMIT"
+
+        @Volatile
+        var isActivityInForeground: Boolean = false
+
         private val _outcome = MutableStateFlow<SelfUpdateOutcome?>(null)
         val outcome: StateFlow<SelfUpdateOutcome?> = _outcome.asStateFlow()
 

@@ -2,6 +2,10 @@
 
 ## 2026-12-11
 
+- **v1.0.9 Rootsuz Uygulama İçi Güncelleme Kesin Düzeltmesi (Android 14+ BAL & Xiaomi/Samsung Uyumlu)**:
+  - `PackageInstaller` onay penceresinin `BroadcastReceiver` üzerinden açılırken Android 14+ (*Background Activity Launch*) ve Xiaomi HyperOS/MIUI tarafından sessizce engellenmesi giderildi; artık doğrudan ön plandaki `MainActivity` üzerinden açılır.
+  - Güncelleme paketi tarayıcı veya `İndirilenler` klasörü kullanılmadan tek seferde özel uygulama önbelleğine indirilir; `PackageInstaller.Session` 4.5 saniye içinde yanıt vermezse (MIUI/OEM kısıtı) ek indirme yapmadan anında yerel `FileProvider` güncelleme penceresi açılır.
+  - Türkiye CGNAT mobil ağlarında `api.github.com` 403 kota sınırına takılmamak için kotasız `github.com/.../releases/latest` JSON yedeği ve doğru yönlendirme/Accept başlıkları eklendi.
 - **v1.0.8 Akışkan Kavisli (Liquid-Notch) Yüzer Küre Navbar & Kusursuz Rootsuz Otomatik Güncelleme**:
   - Alt gezinme çubuğu sıfırdan `OnyxLiquidNavBar` bileşeniyle yenilendi: aktif sekme üzerinde yumuşak içbükey Bezier kavisli yuva, yuva içinde süzülen dairesel küre (*floating orb*), geçiş anında akışkan yay fiziği (*viscous-elastic spring*) ve sıfır yatay sekme kayması.
   - Rootsuz uygulama içi otomatik güncelleme (`PackageInstaller.Session` + `UPDATE_PACKAGES_WITHOUT_USER_ACTION`) akışı güçlendirildi: ilk seferde izin verildikten sonra geri dönüldüğünde güncelleme `ON_RESUME` ile kendiliğinden devam eder, `"Güncelleme uygulanıyor..."` canlı durum akışı eklendi ve tarayıcıya yönlendiren ikincil buton kaldırıldı.

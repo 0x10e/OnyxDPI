@@ -1,5 +1,6 @@
 package com.onyxdpi.app.update
 
+import android.app.Activity
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -11,9 +12,13 @@ import androidx.core.content.FileProvider
 import com.onyxdpi.app.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
@@ -51,13 +56,14 @@ sealed class ApkDownloadState {
     data object WaitingPermission : ApkDownloadState()
     data class Downloading(val progress: Float, val downloadedBytes: Long, val totalBytes: Long) : ApkDownloadState()
     data object Installing : ApkDownloadState()
-    data class ReadyToInstall(val apkFile: File) : ApkDownloadState()
+    data class ReadyToInstall(val apkFile: File, val confirmIntent: Intent? = null) : ApkDownloadState()
     data class Failed(val message: String) : ApkDownloadState()
 }
 
 /**
- * Checks GitHub Releases for OnyxDPI, parses APK assets, downloads the update APK
- * with live progress, and triggers Android's native package installer via FileProvider.
+ * Checks GitHub Releases for OnyxDPI (with zero-rate-limit web fallback for CGNAT networks)
+ * and performs rootless in-app self-updates via PackageInstaller.Session + automatic
+ * private-cache FileProvider fallback on OEM ROMs (Xiaomi HyperOS/MIUI, Samsung OneUI).
  */
 object GitHubUpdateChecker {
 
@@ -65,17 +71,23 @@ object GitHubUpdateChecker {
     const val REPO_NAME = "OnyxDPI"
     const val RELEASES_PAGE_URL = "https://github.com/$REPO_OWNER/$REPO_NAME/releases"
     private const val RELEASES_API_URL = "https://api.github.com/repos/$REPO_OWNER/$REPO_NAME/releases?per_page=8"
+    private const val LATEST_WEB_JSON_URL = "https://github.com/$REPO_OWNER/$REPO_NAME/releases/latest"
 
     suspend fun checkForUpdates(
         currentVersion: String = BuildConfig.VERSION_NAME,
     ): UpdateCheckResult = withContext(Dispatchers.IO) {
         try {
-            val jsonStr = fetchUrlText(RELEASES_API_URL)
-                ?: return@withContext UpdateCheckResult.Error("GitHub'a ulaşılamadı. İnternet bağlantını kontrol et.")
+            val apiJson = fetchUrlText(RELEASES_API_URL, acceptHeader = "application/vnd.github+json")
+            val releases = if (!apiJson.isNullOrBlank()) {
+                parseReleasesJson(apiJson)
+            } else {
+                // Zero-rate-limit fallback for Turkish CGNAT / mobile IPs when api.github.com returns 403
+                val latestWeb = fetchLatestReleaseWebFallback()
+                if (latestWeb != null) listOf(latestWeb) else emptyList()
+            }
 
-            val releases = parseReleasesJson(jsonStr)
             if (releases.isEmpty()) {
-                return@withContext UpdateCheckResult.UpToDate(null, emptyList())
+                return@withContext UpdateCheckResult.Error("GitHub'a ulaşılamadı. İnternet bağlantını kontrol et.")
             }
 
             val stableLatest = releases.firstOrNull { !it.isPreRelease } ?: releases.first()
@@ -93,6 +105,40 @@ object GitHubUpdateChecker {
         } catch (e: Exception) {
             UpdateCheckResult.Error("Güncelleme kontrolü başarısız: ${e.message ?: "Bilinmeyen hata"}")
         }
+    }
+
+    internal fun parseLatestWebJson(jsonStr: String): GitHubReleaseInfo? {
+        val tag = Regex("\"tag_name\"\\s*:\\s*\"([^\"]+)\"")
+            .find(jsonStr)
+            ?.groupValues
+            ?.getOrNull(1)
+            ?.trim()
+            .orEmpty()
+            .ifEmpty {
+                try {
+                    JSONObject(jsonStr).optString("tag_name").trim()
+                } catch (_: Exception) {
+                    ""
+                }
+            }
+        if (tag.isEmpty()) return null
+        val apkName = "OnyxDPI-$tag-universal.apk"
+        return GitHubReleaseInfo(
+            tagName = tag,
+            title = "OnyxDPI $tag",
+            body = "",
+            htmlUrl = "https://github.com/$REPO_OWNER/$REPO_NAME/releases/tag/$tag",
+            publishedAt = "",
+            apkDownloadUrl = "https://github.com/$REPO_OWNER/$REPO_NAME/releases/download/$tag/$apkName",
+            apkFileName = apkName,
+            apkSizeBytes = 0L,
+            isPreRelease = false
+        )
+    }
+
+    private fun fetchLatestReleaseWebFallback(): GitHubReleaseInfo? {
+        val text = fetchUrlText(LATEST_WEB_JSON_URL, acceptHeader = "application/json") ?: return null
+        return parseLatestWebJson(text)
     }
 
     internal fun parseReleasesJson(jsonStr: String): List<GitHubReleaseInfo> {
@@ -141,7 +187,6 @@ object GitHubUpdateChecker {
         }
         if (apkList.isEmpty()) return null
 
-        // Prefer universal APK, then device primary ABI, then first APK
         apkList.firstOrNull { it.optString("name").lowercase().contains("universal") }?.let { return it }
         val primaryAbi = Build.SUPPORTED_ABIS.firstOrNull()?.lowercase()
         if (!primaryAbi.isNullOrBlank()) {
@@ -151,12 +196,15 @@ object GitHubUpdateChecker {
     }
 
     /**
-     * Streams the latest release directly into Android's PackageInstaller.Session for seamless
-     * in-place self-updating without forcing the user to download an APK in a browser.
-     * Falls back to cached FileProvider install if PackageInstaller session fails on custom ROMs.
+     * Rootless in-app self-update:
+     * 1. Downloads the update once into private app cache (never opens Chrome or Downloads).
+     * 2. Commits into Android PackageInstaller.Session (with USER_ACTION_NOT_REQUIRED on Android 12+).
+     * 3. Waits up to 4s for SelfUpdateReceiver callback; launches confirmIntent from foreground Activity
+     *    or falls back instantly to native FileProvider install sheet on OEM ROMs (MIUI/HyperOS/OneUI)
+     *    without downloading a second time.
      */
     suspend fun selfUpdateInApp(
-        context: Context,
+        activity: Activity,
         release: GitHubReleaseInfo,
         onProgress: (ApkDownloadState) -> Unit,
     ): Boolean = withContext(Dispatchers.IO) {
@@ -166,66 +214,97 @@ object GitHubUpdateChecker {
             return@withContext false
         }
 
-        if (!canRequestPackageInstalls(context)) {
-            openInstallPermissionSettings(context)
+        if (!canRequestPackageInstalls(activity)) {
+            withContext(Dispatchers.Main) {
+                openInstallPermissionSettings(activity)
+            }
             onProgress(ApkDownloadState.WaitingPermission)
             return@withContext false
         }
 
-        SelfUpdateReceiver.clearOutcome()
-        var conn: HttpURLConnection? = null
-        var session: PackageInstaller.Session? = null
-        var sessionOpened = false
-        try {
-            onProgress(ApkDownloadState.Downloading(0f, 0L, release.apkSizeBytes))
-            conn = openFollowingRedirects(urlStr)
-            val status = conn.responseCode
-            if (status !in 200..299) {
-                onProgress(ApkDownloadState.Failed("Güncelleme sunucusu hatası (HTTP $status)"))
-                return@withContext false
-            }
+        // Step 1: Single download into private cacheDir/updates (zero external storage / browser)
+        val cachedApk = downloadToPrivateCache(activity, release, onProgress) ?: return@withContext false
 
-            val totalBytes = conn.contentLengthLong.takeIf { it > 0L } ?: release.apkSizeBytes
+        // Step 2: Try rootless PackageInstaller.Session
+        SelfUpdateReceiver.clearOutcome()
+        onProgress(ApkDownloadState.Installing)
+
+        val sessionCommitted = commitPackageInstallerSession(activity, cachedApk)
+        if (sessionCommitted) {
+            val outcome = withTimeoutOrNull(4500L) {
+                SelfUpdateReceiver.outcome.filterNotNull().first()
+            }
+            when (outcome) {
+                is SelfUpdateOutcome.PendingConfirmation -> {
+                    SelfUpdateReceiver.clearOutcome()
+                    onProgress(ApkDownloadState.ReadyToInstall(cachedApk, outcome.confirmIntent))
+                    val launched = withContext(Dispatchers.Main) {
+                        launchConfirmIntentFromActivity(activity, outcome.confirmIntent)
+                    }
+                    if (launched) return@withContext true
+                }
+
+                is SelfUpdateOutcome.Succeeded -> {
+                    SelfUpdateReceiver.clearOutcome()
+                    onProgress(ApkDownloadState.Idle)
+                    return@withContext true
+                }
+
+                is SelfUpdateOutcome.Cancelled -> {
+                    SelfUpdateReceiver.clearOutcome()
+                    onProgress(ApkDownloadState.Idle)
+                    return@withContext false
+                }
+
+                is SelfUpdateOutcome.Failed, null -> {
+                    // OEM ROM (Xiaomi MIUI/HyperOS or Samsung) swallowed or rejected session:
+                    // fall through cleanly to native FileProvider update sheet using the ALREADY-cached file!
+                    SelfUpdateReceiver.clearOutcome()
+                }
+            }
+        }
+
+        // Step 3: Guaranteed rootless fallback via private FileProvider from foreground Activity
+        onProgress(ApkDownloadState.ReadyToInstall(cachedApk))
+        val opened = withContext(Dispatchers.Main) {
+            launchApkInstaller(activity, cachedApk)
+        }
+        if (!opened) {
+            onProgress(ApkDownloadState.Failed("Sistem güncelleme penceresi açılamadı. Tekrar dene."))
+        }
+        opened
+    }
+
+    private fun commitPackageInstallerSession(context: Context, apkFile: File): Boolean {
+        var session: PackageInstaller.Session? = null
+        return try {
             val installer = context.packageManager.packageInstaller
+            val fileSize = apkFile.length()
             val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
                 setAppPackageName(context.packageName)
-                if (totalBytes > 0L) setSize(totalBytes)
+                if (fileSize > 0L) setSize(fileSize)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
                 }
             }
             val sessionId = installer.createSession(params)
             session = installer.openSession(sessionId)
-            sessionOpened = true
 
-            var written = 0L
-            var lastEmitMs = 0L
-            conn.inputStream.use { input ->
-                session.openWrite("onyxdpi_update.apk", 0, if (totalBytes > 0L) totalBytes else -1L).use { out ->
-                    val buffer = ByteArray(16 * 1024)
+            FileInputStream(apkFile).use { input ->
+                session.openWrite("onyxdpi_update.apk", 0, fileSize).use { out ->
+                    val buffer = ByteArray(32 * 1024)
                     var read = input.read(buffer)
                     while (read != -1) {
                         out.write(buffer, 0, read)
-                        written += read
-                        val now = System.currentTimeMillis()
-                        if (now - lastEmitMs >= 100L) {
-                            val pct = if (totalBytes > 0L) {
-                                (written.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
-                            } else {
-                                0f
-                            }
-                            onProgress(ApkDownloadState.Downloading(pct, written, totalBytes))
-                            lastEmitMs = now
-                        }
                         read = input.read(buffer)
                     }
                     session.fsync(out)
                 }
             }
 
-            onProgress(ApkDownloadState.Installing)
-
-            val callbackIntent = Intent(context, SelfUpdateReceiver::class.java)
+            val callbackIntent = Intent(context, SelfUpdateReceiver::class.java).apply {
+                action = SelfUpdateReceiver.ACTION_INSTALL_COMMIT
+            }
             val pendingFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
             } else {
@@ -236,47 +315,24 @@ object GitHubUpdateChecker {
             session.close()
             session = null
             true
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             try {
                 session?.abandon()
                 session?.close()
             } catch (_: Exception) {
             }
-            if (!sessionOpened && e is java.io.IOException) {
-                onProgress(ApkDownloadState.Failed("Bağlantı hatası: ${e.message ?: "İnternet bağlantını kontrol et"}"))
-                return@withContext false
-            }
-            // Fallback to private cache FileProvider installer on OEM ROMs that restrict PackageInstaller sessions
-            val file = downloadApk(context, release, onProgress)
-            if (file != null) {
-                launchApkInstaller(context, file)
-            } else {
-                false
-            }
-        } finally {
-            conn?.disconnect()
+            false
         }
     }
 
-    suspend fun downloadApk(
+    private fun downloadToPrivateCache(
         context: Context,
         release: GitHubReleaseInfo,
         onProgress: (ApkDownloadState) -> Unit,
-    ): File? = withContext(Dispatchers.IO) {
-        val urlStr = release.apkDownloadUrl
-        if (urlStr.isNullOrBlank()) {
-            onProgress(ApkDownloadState.Failed("Bu sürümde doğrudan indirilebilir APK bulunamadı."))
-            return@withContext null
-        }
-
+    ): File? {
+        val urlStr = release.apkDownloadUrl ?: return null
         val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
-        // Clean old cached APKs
-        updatesDir.listFiles()?.forEach { old ->
-            try {
-                old.delete()
-            } catch (_: Exception) {
-            }
-        }
+        cleanCachedUpdates(context)
 
         val safeFileName = (release.apkFileName ?: "OnyxDPI-${release.tagName}.apk")
             .replace(Regex("[^a-zA-Z0-9._-]"), "_")
@@ -284,13 +340,13 @@ object GitHubUpdateChecker {
         val tempFile = File(updatesDir, "$safeFileName.part")
 
         var conn: HttpURLConnection? = null
-        try {
+        return try {
             onProgress(ApkDownloadState.Downloading(0f, 0L, release.apkSizeBytes))
-            conn = openFollowingRedirects(urlStr)
+            conn = openFollowingRedirects(urlStr, acceptHeader = "application/octet-stream, */*")
             val status = conn.responseCode
             if (status !in 200..299) {
-                onProgress(ApkDownloadState.Failed("İndirme hatası (HTTP $status)"))
-                return@withContext null
+                onProgress(ApkDownloadState.Failed("Güncelleme sunucusu hatası (HTTP $status)"))
+                return null
             }
 
             val totalBytes = conn.contentLengthLong.takeIf { it > 0L } ?: release.apkSizeBytes
@@ -305,7 +361,7 @@ object GitHubUpdateChecker {
                         output.write(buffer, 0, read)
                         downloaded += read
                         val now = System.currentTimeMillis()
-                        if (now - lastEmitMs >= 120L) {
+                        if (now - lastEmitMs >= 100L) {
                             val pct = if (totalBytes > 0L) {
                                 (downloaded.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
                             } else {
@@ -320,20 +376,37 @@ object GitHubUpdateChecker {
                 }
             }
 
+            if (downloaded < 100_000L) {
+                tempFile.delete()
+                onProgress(ApkDownloadState.Failed("Güncelleme paketi eksik veya bozuk geldi."))
+                return null
+            }
+
             if (targetFile.exists()) targetFile.delete()
             if (!tempFile.renameTo(targetFile)) {
                 tempFile.copyTo(targetFile, overwrite = true)
                 tempFile.delete()
             }
 
-            onProgress(ApkDownloadState.ReadyToInstall(targetFile))
+            onProgress(ApkDownloadState.Downloading(1f, downloaded, totalBytes.coerceAtLeast(downloaded)))
             targetFile
         } catch (e: Exception) {
             tempFile.delete()
-            onProgress(ApkDownloadState.Failed("İndirme başarısız: ${e.message ?: "Ağ hatası"}"))
+            onProgress(ApkDownloadState.Failed("Bağlantı hatası: ${e.message ?: "İnternet bağlantını kontrol et"}"))
             null
         } finally {
             conn?.disconnect()
+        }
+    }
+
+    fun cleanCachedUpdates(context: Context) {
+        val updatesDir = File(context.cacheDir, "updates")
+        if (!updatesDir.exists()) return
+        updatesDir.listFiles()?.forEach { old ->
+            try {
+                old.delete()
+            } catch (_: Exception) {
+            }
         }
     }
 
@@ -351,11 +424,26 @@ object GitHubUpdateChecker {
                 Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                 Uri.parse("package:${context.packageName}")
             ).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             try {
                 context.startActivity(intent)
             } catch (_: Exception) {
+            }
+        }
+    }
+
+    fun launchConfirmIntentFromActivity(activity: Activity, confirmIntent: Intent): Boolean {
+        return try {
+            activity.startActivity(confirmIntent)
+            true
+        } catch (_: Exception) {
+            try {
+                confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                activity.startActivity(confirmIntent)
+                true
+            } catch (_: Exception) {
+                false
             }
         }
     }
@@ -375,7 +463,7 @@ object GitHubUpdateChecker {
             val intent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(uri, "application/vnd.android.package-archive")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)
             true
@@ -387,35 +475,40 @@ object GitHubUpdateChecker {
     fun openReleasesInBrowser(context: Context, url: String = RELEASES_PAGE_URL) {
         try {
             val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)
         } catch (_: Exception) {
         }
     }
 
-    private fun fetchUrlText(urlStr: String): String? {
+    private fun fetchUrlText(urlStr: String, acceptHeader: String): String? {
         var conn: HttpURLConnection? = null
         return try {
-            conn = openFollowingRedirects(urlStr)
+            conn = openFollowingRedirects(urlStr, acceptHeader = acceptHeader)
             if (conn.responseCode in 200..299) {
                 conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
             } else {
                 null
             }
+        } catch (_: Exception) {
+            null
         } finally {
             conn?.disconnect()
         }
     }
 
-    private fun openFollowingRedirects(initialUrl: String): HttpURLConnection {
+    private fun openFollowingRedirects(
+        initialUrl: String,
+        acceptHeader: String,
+    ): HttpURLConnection {
         var currentUrl = initialUrl
-        repeat(5) {
+        repeat(6) {
             val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
-                instanceFollowRedirects = true
-                connectTimeout = 8000
-                readTimeout = 15000
-                setRequestProperty("Accept", "application/vnd.github+json")
+                instanceFollowRedirects = false
+                connectTimeout = 12000
+                readTimeout = 30000
+                setRequestProperty("Accept", acceptHeader)
                 setRequestProperty("User-Agent", "OnyxDPI/${BuildConfig.VERSION_NAME}")
             }
             val code = conn.responseCode
@@ -423,7 +516,7 @@ object GitHubUpdateChecker {
                 val location = conn.getHeaderField("Location")
                 conn.disconnect()
                 if (location.isNullOrBlank()) return conn
-                currentUrl = location
+                currentUrl = URL(URL(currentUrl), location).toString()
             } else {
                 return conn
             }

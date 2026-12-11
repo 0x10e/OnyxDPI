@@ -1,0 +1,368 @@
+package com.onyxdpi.app.ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.onyxdpi.app.model.DohProvider
+import com.onyxdpi.app.model.OnyxSettings
+import com.onyxdpi.app.model.TurkeyIspProfile
+import com.onyxdpi.app.ui.theme.OnyxColors
+
+@Composable
+fun SettingsScreen(
+    settings: OnyxSettings,
+    isTunnelRunning: Boolean,
+    onBack: () -> Unit,
+    onSelectProfile: (TurkeyIspProfile) -> Unit,
+    onSaveCustomArgs: (String) -> Unit,
+    onSelectDoh: (DohProvider) -> Unit,
+    onToggleBlockQuic: (Boolean) -> Unit,
+    onToggleAutoBoot: (Boolean) -> Unit,
+    onToggleNotification: (Boolean) -> Unit,
+) {
+    var customArgsDraft by remember(settings.customArgs) { mutableStateOf(settings.customArgs) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(OnyxColors.PureBlack)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+    ) {
+        // Header
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "Geri",
+                    tint = OnyxColors.TextPrimary
+                )
+            }
+            Spacer(modifier = Modifier.width(6.dp))
+            Column {
+                Text(
+                    text = "Ayarlar",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = OnyxColors.TextPrimary
+                )
+                if (isTunnelRunning) {
+                    Text(
+                        text = "Değişiklikler aktif tünele otomatik uygulanır",
+                        fontSize = 11.5.sp,
+                        color = OnyxColors.ActiveEmerald
+                    )
+                }
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
+            // Section 1: Turkey ISP Profiles
+            SectionHeader("TÜRKİYE ISS PROFİLLERİ")
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = OnyxColors.SurfaceCard,
+                border = BorderStroke(1.dp, OnyxColors.BorderHairline)
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    TurkeyIspProfile.entries.forEachIndexed { index, profile ->
+                        val selected = settings.profile == profile
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onSelectProfile(profile) }
+                                .padding(horizontal = 16.dp, vertical = 13.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = if (selected) {
+                                    Icons.Rounded.CheckCircle
+                                } else {
+                                    Icons.Rounded.RadioButtonUnchecked
+                                },
+                                contentDescription = null,
+                                tint = if (selected) OnyxColors.ActiveEmerald else OnyxColors.TextMuted,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = profile.displayName,
+                                    fontSize = 14.sp,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = OnyxColors.TextPrimary
+                                )
+                                Text(
+                                    text = profile.subtitle,
+                                    fontSize = 12.sp,
+                                    color = OnyxColors.TextMuted
+                                )
+                            }
+                        }
+                        if (index < TurkeyIspProfile.entries.lastIndex) {
+                            HorizontalDivider(color = OnyxColors.BorderHairline, thickness = 1.dp)
+                        }
+                    }
+                }
+            }
+
+            if (settings.profile == TurkeyIspProfile.CUSTOM) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = OnyxColors.SurfaceCard,
+                    border = BorderStroke(1.dp, OnyxColors.BorderStrong)
+                ) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Text(
+                            text = "Özel ByeDPI Argümanları",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = OnyxColors.TextPrimary
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = customArgsDraft,
+                            onValueChange = {
+                                customArgsDraft = it
+                                onSaveCustomArgs(it)
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            textStyle = TextStyle(
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 13.sp,
+                                color = OnyxColors.TextPrimary
+                            ),
+                            placeholder = {
+                                Text(
+                                    text = "-s1 -At -d2 -At -f-1 -r1+s -An",
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 13.sp,
+                                    color = OnyxColors.TextMuted
+                                )
+                            },
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = OnyxColors.ActiveEmerald,
+                                unfocusedBorderColor = OnyxColors.BorderHairline,
+                                focusedContainerColor = OnyxColors.PureBlack,
+                                unfocusedContainerColor = OnyxColors.PureBlack
+                            ),
+                            singleLine = false,
+                            maxLines = 3
+                        )
+                    }
+                }
+            }
+
+            // Section 2: Encrypted DoH DNS
+            SectionHeader("ŞİFRELİ DNS (DoH · DNS ENGELİ AŞMA)")
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = OnyxColors.SurfaceCard,
+                border = BorderStroke(1.dp, OnyxColors.BorderHairline)
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    DohProvider.entries.forEachIndexed { index, provider ->
+                        val selected = settings.dohProvider == provider
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onSelectDoh(provider) }
+                                .padding(horizontal = 16.dp, vertical = 13.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = if (selected) {
+                                    Icons.Rounded.CheckCircle
+                                } else {
+                                    Icons.Rounded.RadioButtonUnchecked
+                                },
+                                contentDescription = null,
+                                tint = if (selected) OnyxColors.ActiveEmerald else OnyxColors.TextMuted,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = provider.displayName,
+                                    fontSize = 14.sp,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = OnyxColors.TextPrimary
+                                )
+                                Text(
+                                    text = provider.subtitle,
+                                    fontSize = 12.sp,
+                                    color = OnyxColors.TextMuted
+                                )
+                            }
+                        }
+                        if (index < DohProvider.entries.lastIndex) {
+                            HorizontalDivider(color = OnyxColors.BorderHairline, thickness = 1.dp)
+                        }
+                    }
+                }
+            }
+
+            // Section 3: Engine & System Switches
+            SectionHeader("MOTOR VE SİSTEM")
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = OnyxColors.SurfaceCard,
+                border = BorderStroke(1.dp, OnyxColors.BorderHairline)
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    SettingsSwitchRow(
+                        title = "QUIC (UDP/443) Engelle",
+                        subtitle = "Tarayıcı ve Discord'u TCP/TLS'e geçirerek DPI aşımını garantiler (Önerilen)",
+                        checked = settings.blockQuic,
+                        onCheckedChange = onToggleBlockQuic
+                    )
+                    HorizontalDivider(color = OnyxColors.BorderHairline, thickness = 1.dp)
+                    SettingsSwitchRow(
+                        title = "Bildirim Kontrolü",
+                        subtitle = "Bildirim çubuğundan tek dokunuşla Başlat / Kapat",
+                        checked = settings.showNotification,
+                        onCheckedChange = onToggleNotification
+                    )
+                    HorizontalDivider(color = OnyxColors.BorderHairline, thickness = 1.dp)
+                    SettingsSwitchRow(
+                        title = "Açılışta Otomatik Başlat",
+                        subtitle = "Telefon yeniden başlatıldığında OnyxDPI otomatik açılır",
+                        checked = settings.autoStartOnBoot,
+                        onCheckedChange = onToggleAutoBoot
+                    )
+                }
+            }
+
+            // Quick Settings Tile tip
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = OnyxColors.SurfaceCard,
+                border = BorderStroke(1.dp, OnyxColors.BorderHairline)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = "Hızlı Ayarlar Kutucuğu (Quick Tile)",
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = OnyxColors.TextPrimary
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Bildirim panelini aşağı çekip Düzenle'ye basarak 'OnyxDPI' kutucuğunu üst panele ekleyebilirsin. Bildirim kapalıyken bile tek dokunuşla açılıp kapanır.",
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                        color = OnyxColors.TextSecondary
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun SectionHeader(title: String) {
+    Text(
+        text = title,
+        fontSize = 11.sp,
+        fontFamily = FontFamily.Monospace,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 1.4.sp,
+        color = OnyxColors.TextMuted,
+        modifier = Modifier.padding(start = 4.dp)
+    )
+}
+
+@Composable
+private fun SettingsSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) }
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(
+                text = title,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                color = OnyxColors.TextPrimary
+            )
+            Text(
+                text = subtitle,
+                fontSize = 12.sp,
+                color = OnyxColors.TextMuted
+            )
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = OnyxColors.PureBlack,
+                checkedTrackColor = OnyxColors.TextPrimary,
+                uncheckedThumbColor = OnyxColors.TextSecondary,
+                uncheckedTrackColor = OnyxColors.SurfaceElevated,
+                uncheckedBorderColor = OnyxColors.BorderStrong
+            )
+        )
+    }
+}

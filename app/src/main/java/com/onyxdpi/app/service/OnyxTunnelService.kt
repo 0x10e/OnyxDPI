@@ -1,0 +1,506 @@
+package com.onyxdpi.app.service
+
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.net.VpnService
+import android.os.Build
+import android.os.ParcelFileDescriptor
+import android.util.Log
+import com.onyxdpi.app.data.SettingsRepository
+import com.onyxdpi.app.dns.LocalDohProxy
+import com.onyxdpi.app.model.AppFilterMode
+import com.onyxdpi.app.model.OnyxSettings
+import com.onyxdpi.app.model.TunnelState
+import com.onyxdpi.app.model.TunnelStatus
+import com.onyxdpi.app.nativeengine.ByeDpiBridge
+import com.onyxdpi.app.nativeengine.HevTunnelBridge
+import com.onyxdpi.app.util.CommandLineSplitter
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.io.File
+import java.net.InetAddress
+import java.net.ServerSocket
+
+/**
+ * Local-only Android VpnService that bridges all selected device traffic through:
+ *   Android TUN -> hev-socks5-tunnel (lwIP) -> local ByeDPI engine -> real Wi-Fi/4.5G/5G
+ *   plus UDP/53 -> LocalDohProxy (encrypted HTTPS DNS) to defeat Turkish ISP DNS hijacking.
+ *
+ * Traffic never leaves the device to any remote VPN server: zero speed loss, zero extra ping.
+ */
+class OnyxTunnelService : VpnService() {
+
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val lifecycleMutex = Mutex()
+    private lateinit var settingsRepo: SettingsRepository
+
+    private var tunInterface: ParcelFileDescriptor? = null
+    private var dohProxy: LocalDohProxy? = null
+    private var statsJob: Job? = null
+    private var connectedSinceMs: Long = 0L
+    private var activeSettings: OnyxSettings = OnyxSettings()
+    private var isInForeground = false
+
+    override fun onCreate() {
+        super.onCreate()
+        settingsRepo = SettingsRepository(applicationContext)
+        OnyxNotificationManager.ensureChannel(this)
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_STOP -> {
+                serviceScope.launch {
+                    lifecycleMutex.withLock {
+                        val snapshot = settingsRepo.getSnapshot()
+                        stopEngineLocked(showStandbyIfEnabled = snapshot.showNotification)
+                    }
+                    stopSelf()
+                }
+                return START_NOT_STICKY
+            }
+
+            ACTION_UPDATE_NOTIFICATION -> {
+                val show = intent.getBooleanExtra(EXTRA_SHOW_NOTIFICATION, true)
+                serviceScope.launch {
+                    lifecycleMutex.withLock {
+                        activeSettings = activeSettings.copy(showNotification = show)
+                        applyNotificationVisibilityLocked(show)
+                    }
+                }
+                return START_STICKY
+            }
+
+            ACTION_RESTART -> {
+                val expectFg = intent.getBooleanExtra(EXTRA_SHOW_NOTIFICATION, true)
+                if (expectFg) {
+                    enterForegroundLocked(
+                        OnyxNotificationManager.buildActiveNotification(
+                            this,
+                            activeSettings.profile,
+                            isConnecting = true
+                        )
+                    )
+                }
+                serviceScope.launch {
+                    lifecycleMutex.withLock {
+                        val snapshot = settingsRepo.getSnapshot()
+                        stopEngineLocked(showStandbyIfEnabled = false)
+                        startEngineLocked(snapshot)
+                    }
+                }
+                return START_STICKY
+            }
+
+            ACTION_START, null -> {
+                val expectFg = intent?.getBooleanExtra(EXTRA_SHOW_NOTIFICATION, true) ?: true
+                if (expectFg) {
+                    enterForegroundLocked(
+                        OnyxNotificationManager.buildActiveNotification(
+                            this,
+                            activeSettings.profile,
+                            isConnecting = true
+                        )
+                    )
+                }
+                serviceScope.launch {
+                    lifecycleMutex.withLock {
+                        val snapshot = settingsRepo.getSnapshot()
+                        if (TunnelController.state.value.status == TunnelStatus.CONNECTED) {
+                            applyNotificationVisibilityLocked(snapshot.showNotification)
+                            return@withLock
+                        }
+                        startEngineLocked(snapshot)
+                    }
+                }
+                return START_STICKY
+            }
+        }
+        return START_NOT_STICKY
+    }
+
+    override fun onRevoke() {
+        Log.i(TAG, "VPN permission revoked by system")
+        serviceScope.launch {
+            lifecycleMutex.withLock {
+                val snapshot = settingsRepo.getSnapshot()
+                stopEngineLocked(showStandbyIfEnabled = snapshot.showNotification)
+            }
+            stopSelf()
+        }
+        super.onRevoke()
+    }
+
+    override fun onDestroy() {
+        statsJob?.cancel()
+        try {
+            HevTunnelBridge.TProxyStopService()
+        } catch (_: Exception) {
+        }
+        try {
+            tunInterface?.close()
+        } catch (_: Exception) {
+        }
+        tunInterface = null
+        try {
+            ByeDpiBridge.nativeStop()
+        } catch (_: Exception) {
+        }
+        dohProxy?.stop()
+        dohProxy = null
+        serviceScope.cancel()
+        super.onDestroy()
+    }
+
+    private fun startEngineLocked(settings: OnyxSettings) {
+        activeSettings = settings
+        TunnelController.setState(
+            TunnelState(
+                status = TunnelStatus.CONNECTING,
+                activeProfile = settings.profile
+            )
+        )
+        TunnelController.requestTileRefresh(this)
+
+        if (settings.showNotification) {
+            enterForegroundLocked(
+                OnyxNotificationManager.buildActiveNotification(
+                    this,
+                    settings.profile,
+                    isConnecting = true
+                )
+            )
+        } else {
+            exitForegroundLocked()
+        }
+
+        try {
+            // 1. Start local encrypted DoH DNS resolver on an ephemeral loopback port
+            val localDoh = LocalDohProxy(settings.dohProvider)
+            val dohPort = localDoh.start()
+            dohProxy = localDoh
+
+            // 2. Pick a free local loopback TCP port for ByeDPI SOCKS5 engine
+            val socksPort = allocateLoopbackPort()
+            val argv = CommandLineSplitter.buildByeDpiArgv(
+                rawArgs = settings.effectiveByeDpiArgs(),
+                listenHost = "127.0.0.1",
+                listenPort = socksPort
+            )
+
+            // 3. Launch native ByeDPI C engine
+            val byeDpiStarted = ByeDpiBridge.nativeStart(argv, dohPort, settings.blockQuic)
+            if (!byeDpiStarted) {
+                throw IllegalStateException("ByeDPI motoru başlatılamadı. Özel komut satırı parametrelerini kontrol et.")
+            }
+
+            // 4. Establish local Android TUN interface (tracks active Wi-Fi/4.5G/5G automatically)
+            val pfd = establishTunnel(settings)
+                ?: throw IllegalStateException("Yerel tünel izni alınamadı. Lütfen tekrar Başlat'a dokun.")
+            tunInterface = pfd
+
+            // Let Android automatically bind the TUN to whichever underlying network (Wi-Fi / 4.5G / 5G) is active
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP_MR1) {
+                setUnderlyingNetworks(null)
+            }
+
+            // 5. Write hev-socks5-tunnel YAML config and start lwIP userspace bridge
+            val configFile = writeHevConfig(socksPort)
+            val tunnelStarted = HevTunnelBridge.TProxyStartService(configFile.absolutePath, pfd.fd)
+            if (!tunnelStarted) {
+                throw IllegalStateException("Yerel tünel köprüsü (lwIP) başlatılamadı.")
+            }
+
+            connectedSinceMs = System.currentTimeMillis()
+            TunnelController.setState(
+                TunnelState(
+                    status = TunnelStatus.CONNECTED,
+                    activeProfile = settings.profile,
+                    stats = TunnelController.state.value.stats.copy(
+                        connectedSinceEpochMs = connectedSinceMs
+                    )
+                )
+            )
+            TunnelController.requestTileRefresh(this)
+
+            if (settings.showNotification) {
+                enterForegroundLocked(
+                    OnyxNotificationManager.buildActiveNotification(
+                        this,
+                        settings.profile,
+                        isConnecting = false
+                    )
+                )
+            }
+
+            startStatsLoop()
+            Log.i(
+                TAG,
+                "OnyxDPI started cleanly (profile=${settings.profile.id}, socksPort=$socksPort, dohPort=$dohPort, blockQuic=${settings.blockQuic})"
+            )
+        } catch (t: Throwable) {
+            Log.e(TAG, "Failed to start OnyxDPI engine", t)
+            stopEngineLocked(showStandbyIfEnabled = settings.showNotification)
+            TunnelController.setState(
+                TunnelState(
+                    status = TunnelStatus.ERROR,
+                    activeProfile = settings.profile,
+                    errorMessage = t.message ?: "Bilinmeyen başlatma hatası"
+                )
+            )
+            TunnelController.requestTileRefresh(this)
+            stopSelf()
+        }
+    }
+
+    private fun stopEngineLocked(showStandbyIfEnabled: Boolean) {
+        statsJob?.cancel()
+        statsJob = null
+
+        try {
+            HevTunnelBridge.TProxyStopService()
+        } catch (e: Exception) {
+            Log.w(TAG, "HevTunnel stop warning: ${e.message}")
+        }
+
+        try {
+            tunInterface?.close()
+        } catch (_: Exception) {
+        }
+        tunInterface = null
+
+        try {
+            ByeDpiBridge.nativeStop()
+        } catch (e: Exception) {
+            Log.w(TAG, "ByeDPI stop warning: ${e.message}")
+        }
+
+        dohProxy?.stop()
+        dohProxy = null
+        connectedSinceMs = 0L
+
+        exitForegroundLocked()
+        if (showStandbyIfEnabled) {
+            OnyxNotificationManager.showStandbyNotification(this)
+        } else {
+            OnyxNotificationManager.cancelAll(this)
+        }
+
+        TunnelController.setState(
+            TunnelState(
+                status = TunnelStatus.DISCONNECTED,
+                activeProfile = activeSettings.profile
+            )
+        )
+        TunnelController.requestTileRefresh(this)
+    }
+
+    private fun applyNotificationVisibilityLocked(show: Boolean) {
+        if (show) {
+            val connecting = TunnelController.state.value.status == TunnelStatus.CONNECTING
+            enterForegroundLocked(
+                OnyxNotificationManager.buildActiveNotification(
+                    this,
+                    activeSettings.profile,
+                    isConnecting = connecting
+                )
+            )
+        } else {
+            exitForegroundLocked()
+            OnyxNotificationManager.cancelAll(this)
+        }
+    }
+
+    private fun enterForegroundLocked(notification: android.app.Notification) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(
+                    OnyxNotificationManager.NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                )
+            } else {
+                startForeground(OnyxNotificationManager.NOTIFICATION_ID, notification)
+            }
+            isInForeground = true
+        } catch (e: Exception) {
+            Log.w(TAG, "startForeground warning: ${e.message}")
+        }
+    }
+
+    private fun exitForegroundLocked() {
+        if (isInForeground) {
+            try {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+            } catch (_: Exception) {
+            }
+            isInForeground = false
+        }
+    }
+
+    private fun establishTunnel(settings: OnyxSettings): ParcelFileDescriptor? {
+        val builder = Builder()
+            .setSession("OnyxDPI")
+            .setMtu(TUN_MTU)
+            .addAddress(TUN_IPV4, 24)
+            .addAddress(TUN_IPV6, 120)
+            .addRoute("0.0.0.0", 0)
+            .addRoute("::", 0)
+            .addDnsServer(TUN_DNS_IPV4)
+            .addDnsServer("1.1.1.1")
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            builder.setMetered(false)
+        }
+
+        when (settings.appFilterMode) {
+            AppFilterMode.ALL_APPS -> {
+                safeAddDisallowed(builder, packageName)
+            }
+
+            AppFilterMode.ONLY_SELECTED -> {
+                val allowed = settings.selectedPackages.filter { it != packageName }
+                if (allowed.isEmpty()) {
+                    safeAddDisallowed(builder, packageName)
+                } else {
+                    var addedAny = false
+                    for (pkg in allowed) {
+                        if (safeAddAllowed(builder, pkg)) {
+                            addedAny = true
+                        }
+                    }
+                    if (!addedAny) {
+                        safeAddDisallowed(builder, packageName)
+                    }
+                }
+            }
+
+            AppFilterMode.EXCLUDE_SELECTED -> {
+                safeAddDisallowed(builder, packageName)
+                for (pkg in settings.selectedPackages) {
+                    if (pkg != packageName) {
+                        safeAddDisallowed(builder, pkg)
+                    }
+                }
+            }
+        }
+
+        return builder.establish()
+    }
+
+    private fun safeAddAllowed(builder: Builder, pkg: String): Boolean {
+        return try {
+            builder.addAllowedApplication(pkg)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun safeAddDisallowed(builder: Builder, pkg: String) {
+        try {
+            builder.addDisallowedApplication(pkg)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun writeHevConfig(socksPort: Int): File {
+        val yaml = """
+            tunnel:
+              mtu: $TUN_MTU
+              ipv4: $TUN_IPV4
+              ipv6: '$TUN_IPV6'
+            socks5:
+              port: $socksPort
+              address: 127.0.0.1
+              udp: 'udp'
+            misc:
+              task-stack-size: 81920
+              tcp-buffer-size: 65536
+              udp-recv-buffer-size: 524288
+              connect-timeout: 10000
+              tcp-read-write-timeout: 300000
+              udp-read-write-timeout: 60000
+              log-level: warn
+        """.trimIndent()
+
+        val file = File(cacheDir, "onyxdpi_hev_tunnel.yml")
+        file.writeText(yaml)
+        return file
+    }
+
+    private fun allocateLoopbackPort(): Int {
+        return try {
+            ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
+        } catch (_: Exception) {
+            10808
+        }
+    }
+
+    private fun startStatsLoop() {
+        statsJob?.cancel()
+        statsJob = serviceScope.launch {
+            while (isActive) {
+                delay(1000L)
+                if (!ByeDpiBridge.nativeIsRunning() || !HevTunnelBridge.TProxyIsRunning()) {
+                    Log.w(TAG, "Native engine stopped unexpectedly")
+                    lifecycleMutex.withLock {
+                        stopEngineLocked(showStandbyIfEnabled = activeSettings.showNotification)
+                    }
+                    stopSelf()
+                    break
+                }
+                val tunStats = try {
+                    HevTunnelBridge.TProxyGetStats()
+                } catch (_: Exception) {
+                    longArrayOf(0, 0, 0, 0)
+                }
+                val dpiStats = try {
+                    ByeDpiBridge.nativeGetStats()
+                } catch (_: Exception) {
+                    longArrayOf(0, 0)
+                }
+
+                val txBytes = tunStats.getOrElse(1) { 0L }
+                val rxBytes = tunStats.getOrElse(3) { 0L }
+                val dnsCount = maxOf(dpiStats.getOrElse(0) { 0L }, dohProxy?.queriesResolved ?: 0L)
+                val quicBlocked = dpiStats.getOrElse(1) { 0L }
+
+                TunnelController.updateState { current ->
+                    if (current.status != TunnelStatus.CONNECTED) current
+                    else current.copy(
+                        stats = current.stats.copy(
+                            txBytes = txBytes,
+                            rxBytes = rxBytes,
+                            dnsQueriesResolved = dnsCount,
+                            quicPacketsBlocked = quicBlocked,
+                            connectedSinceEpochMs = connectedSinceMs
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    companion object {
+        private const val TAG = "OnyxDPI-Service"
+        private const val TUN_MTU = 8500
+        private const val TUN_IPV4 = "10.10.0.1"
+        private const val TUN_DNS_IPV4 = "10.10.0.2"
+        private const val TUN_IPV6 = "fd00:10:10::1"
+
+        const val ACTION_START = "com.onyxdpi.app.ACTION_START"
+        const val ACTION_STOP = "com.onyxdpi.app.ACTION_STOP"
+        const val ACTION_RESTART = "com.onyxdpi.app.ACTION_RESTART"
+        const val ACTION_UPDATE_NOTIFICATION = "com.onyxdpi.app.ACTION_UPDATE_NOTIFICATION"
+        const val EXTRA_SHOW_NOTIFICATION = "extra_show_notification"
+    }
+}

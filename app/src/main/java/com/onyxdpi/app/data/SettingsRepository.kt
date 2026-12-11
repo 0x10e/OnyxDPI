@@ -1,0 +1,90 @@
+package com.onyxdpi.app.data
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.onyxdpi.app.model.AppFilterMode
+import com.onyxdpi.app.model.DohProvider
+import com.onyxdpi.app.model.OnyxSettings
+import com.onyxdpi.app.model.TurkeyIspProfile
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+
+private val Context.onyxDataStore: DataStore<Preferences> by preferencesDataStore(name = "onyxdpi_settings")
+
+class SettingsRepository(private val context: Context) {
+
+    private object Keys {
+        val PROFILE_ID = stringPreferencesKey("profile_id")
+        val CUSTOM_ARGS = stringPreferencesKey("custom_args")
+        val DOH_PROVIDER = stringPreferencesKey("doh_provider")
+        val SHOW_NOTIFICATION = booleanPreferencesKey("show_notification")
+        val BLOCK_QUIC = booleanPreferencesKey("block_quic")
+        val AUTO_START_ON_BOOT = booleanPreferencesKey("auto_start_on_boot")
+        val APP_FILTER_MODE = stringPreferencesKey("app_filter_mode")
+        val SELECTED_PACKAGES = stringSetPreferencesKey("selected_packages")
+    }
+
+    val settingsFlow: Flow<OnyxSettings> = context.onyxDataStore.data.map { prefs ->
+        OnyxSettings(
+            profile = TurkeyIspProfile.fromId(prefs[Keys.PROFILE_ID]),
+            customArgs = prefs[Keys.CUSTOM_ARGS] ?: TurkeyIspProfile.CLASSIC_TR.defaultArgs,
+            dohProvider = DohProvider.fromId(prefs[Keys.DOH_PROVIDER]),
+            showNotification = prefs[Keys.SHOW_NOTIFICATION] ?: true,
+            blockQuic = prefs[Keys.BLOCK_QUIC] ?: true,
+            autoStartOnBoot = prefs[Keys.AUTO_START_ON_BOOT] ?: false,
+            appFilterMode = AppFilterMode.fromId(prefs[Keys.APP_FILTER_MODE]),
+            selectedPackages = prefs[Keys.SELECTED_PACKAGES] ?: emptySet(),
+        )
+    }
+
+    suspend fun getSnapshot(): OnyxSettings = settingsFlow.first()
+
+    suspend fun setProfile(profile: TurkeyIspProfile) {
+        context.onyxDataStore.edit { it[Keys.PROFILE_ID] = profile.id }
+    }
+
+    suspend fun setCustomArgs(args: String) {
+        context.onyxDataStore.edit { it[Keys.CUSTOM_ARGS] = args }
+    }
+
+    suspend fun setDohProvider(provider: DohProvider) {
+        context.onyxDataStore.edit { it[Keys.DOH_PROVIDER] = provider.id }
+    }
+
+    suspend fun setShowNotification(show: Boolean) {
+        context.onyxDataStore.edit { it[Keys.SHOW_NOTIFICATION] = show }
+    }
+
+    suspend fun setBlockQuic(block: Boolean) {
+        context.onyxDataStore.edit { it[Keys.BLOCK_QUIC] = block }
+    }
+
+    suspend fun setAutoStartOnBoot(enabled: Boolean) {
+        context.onyxDataStore.edit { it[Keys.AUTO_START_ON_BOOT] = enabled }
+    }
+
+    suspend fun setAppFilterMode(mode: AppFilterMode) {
+        context.onyxDataStore.edit { it[Keys.APP_FILTER_MODE] = mode.id }
+    }
+
+    suspend fun setSelectedPackages(packages: Set<String>) {
+        context.onyxDataStore.edit { it[Keys.SELECTED_PACKAGES] = packages }
+    }
+
+    suspend fun togglePackage(packageName: String) {
+        context.onyxDataStore.edit { prefs ->
+            val current = prefs[Keys.SELECTED_PACKAGES]?.toMutableSet() ?: mutableSetOf()
+            if (!current.add(packageName)) {
+                current.remove(packageName)
+            }
+            prefs[Keys.SELECTED_PACKAGES] = current
+        }
+    }
+}

@@ -105,15 +105,15 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             // Theme Selector (System / Dark OLED / Light)
-            SectionHeader("TEMA · APPEARANCE")
+            SectionHeader(s.sectionTheme)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 val themes = listOf(
-                    Triple(AppThemeMode.SYSTEM, "Sistem", Icons.Rounded.PhoneAndroid),
-                    Triple(AppThemeMode.DARK, "Koyu", Icons.Rounded.DarkMode),
-                    Triple(AppThemeMode.LIGHT, "Açık", Icons.Rounded.LightMode),
+                    Triple(AppThemeMode.SYSTEM, s.themeSystem, Icons.Rounded.PhoneAndroid),
+                    Triple(AppThemeMode.DARK, s.themeDark, Icons.Rounded.DarkMode),
+                    Triple(AppThemeMode.LIGHT, s.themeLight, Icons.Rounded.LightMode),
                 )
                 themes.forEach { (mode, label, icon) ->
                     val selected = settings.themeMode == mode

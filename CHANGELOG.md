@@ -2,6 +2,9 @@
 
 ## 2026-12-11
 
+- **v1.0.5 10 Dil Tam Yerelleştirme & Arapça RTL Desteği**:
+  - Tema seçici (`Sistem / Koyu / Açık`) ve tüm ayar/güncelleme metinleri 10 dilin tamamında eksiksiz yerelleştirildi.
+  - Arapça (`العربية`) seçildiğinde arayüz yönü otomatik sağdan sola (`RTL`) döner.
 - **v1.0.4 Play Protect İzin Temizliği & Akıllı Marka Seçici**:
   - Google Play Protect'in yanlış "zararlı/dropper" uyarısı vermesine yol açan `REQUEST_INSTALL_PACKAGES` ve kısıtlı `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` izinleri manifestten tamamen kaldırıldı; `usesCleartextTraffic="false"` etkinleştirildi.
   - Güncelleme indirimi sistem tarayıcısı/indirme yöneticisi üzerinden doğrudan GitHub Release APK bağlantısıyla güvenli şekilde açılır hale getirildi.

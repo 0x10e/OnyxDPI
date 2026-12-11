@@ -63,7 +63,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -71,6 +73,7 @@ import com.onyxdpi.app.data.SettingsRepository
 import com.onyxdpi.app.i18n.AppStrings
 import com.onyxdpi.app.i18n.LocalStrings
 import com.onyxdpi.app.i18n.stringsFor
+import com.onyxdpi.app.model.AppLanguage
 import com.onyxdpi.app.model.DohProvider
 import com.onyxdpi.app.model.OnyxSettings
 import com.onyxdpi.app.model.TurkeyIspProfile
@@ -130,7 +133,9 @@ class MainActivity : ComponentActivity() {
             val scope = rememberCoroutineScope()
             val settings by settingsRepo.settingsFlow.collectAsStateWithLifecycle(initialValue = OnyxSettings())
             val darkTheme = isOnyxDark(settings.themeMode)
-            val appStrings = remember(settings.language) { stringsFor(settings.language) }
+            val effectiveLanguage = remember(settings.language) { AppLanguage.resolveEffective(settings.language) }
+            val appStrings = remember(effectiveLanguage) { stringsFor(effectiveLanguage) }
+            val layoutDirection = if (effectiveLanguage == AppLanguage.AR) LayoutDirection.Rtl else LayoutDirection.Ltr
 
             LaunchedEffect(darkTheme) {
                 if (darkTheme) {
@@ -147,7 +152,10 @@ class MainActivity : ComponentActivity() {
             }
 
             OnyxDpiTheme(themeMode = settings.themeMode) {
-                CompositionLocalProvider(LocalStrings provides appStrings) {
+                CompositionLocalProvider(
+                    LocalStrings provides appStrings,
+                    LocalLayoutDirection provides layoutDirection
+                ) {
                     val s = LocalStrings.current
                     val tunnelState by TunnelController.state.collectAsStateWithLifecycle()
                     val networkType by remember { NetworkMonitor.observeNetworkType(applicationContext) }

@@ -2,6 +2,11 @@
 
 ## 2026-12-11
 
+- **v1.0.1 Kararlılık ve Bellek Sertleştirmesi**:
+  - `OnyxTunnelService.onDestroy()` kapanış temizliği ana iş parçacığından (main thread) arka plana alınarak ANR donma ihtimali sıfırlandı.
+  - Android 12+ `ForegroundServiceDidNotStartInTimeException` çökmesini önleyen `EXTRA_STARTED_AS_FOREGROUND` garantisi eklendi.
+  - Ağ izleyici yalnızca doğrulanmış (`NET_CAPABILITY_VALIDATED`) bağlantılarda sistem varsayılan ağını yenileyecek şekilde güvenli hale getirildi (ölü Wi-Fi'ye kilitlenme önlendi).
+  - `LocalDohProxy` eşzamanlı sorgu limiti (`Semaphore(32)`), `hev-socks5-tunnel` oturum sınırı (`max-session-count: 256`) ve uygulama ikon önbellek sınırı (`72px`, maks. 150) ile RAM/pil tüketimi sınırlandırıldı.
 - Uygulama seçiciye yüklü uygulamaların gerçek simgelerini (AdaptiveIcon dahil) önbellekli ve akıcı çekme özelliği eklendi.
 - GitHub Releases tabanlı otomatik güncelleme denetleyicisi (`GitHubUpdateChecker`, `SemVerComparator`), uygulama açılışında yeni sürüm uyarısı + güncelleme bildirimi, uygulama içi ilerleme çubuklu APK indirme/kurulum (`FileProvider`) ve özel **Güncelleme** sekmesi eklendi.
 - 4 sekmeli mobil uyumlu alt gezinme çubuğu (`Bağlantı`, `Uygulamalar`, `Güncelleme`, `Ayarlar`), canlı ağ türü göstergesi (`Wi-Fi` / `Mobil Veri`), ağ geçişlerinde otomatik tünel aktarımı (`NetworkCallback`) ve tek dokunuşla otomatik kurulum eklendi.

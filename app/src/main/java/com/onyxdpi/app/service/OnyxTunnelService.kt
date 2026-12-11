@@ -85,8 +85,9 @@ class OnyxTunnelService : VpnService() {
             }
 
             ACTION_RESTART -> {
-                val expectFg = intent.getBooleanExtra(EXTRA_SHOW_NOTIFICATION, true)
-                if (expectFg) {
+                val mustEnterFg = intent.getBooleanExtra(EXTRA_STARTED_AS_FOREGROUND, false) ||
+                    intent.getBooleanExtra(EXTRA_SHOW_NOTIFICATION, true)
+                if (mustEnterFg) {
                     enterForegroundLocked(
                         OnyxNotificationManager.buildActiveNotification(
                             this,
@@ -106,8 +107,9 @@ class OnyxTunnelService : VpnService() {
             }
 
             ACTION_START, null -> {
-                val expectFg = intent?.getBooleanExtra(EXTRA_SHOW_NOTIFICATION, true) ?: true
-                if (expectFg) {
+                val mustEnterFg = (intent?.getBooleanExtra(EXTRA_STARTED_AS_FOREGROUND, false) == true) ||
+                    (intent?.getBooleanExtra(EXTRA_SHOW_NOTIFICATION, true) ?: true)
+                if (mustEnterFg) {
                     enterForegroundLocked(
                         OnyxNotificationManager.buildActiveNotification(
                             this,
@@ -147,22 +149,29 @@ class OnyxTunnelService : VpnService() {
     override fun onDestroy() {
         unregisterNetworkWatcher()
         statsJob?.cancel()
-        try {
-            HevTunnelBridge.TProxyStopService()
-        } catch (_: Exception) {
-        }
-        try {
-            tunInterface?.close()
-        } catch (_: Exception) {
-        }
+        val pfd = tunInterface
         tunInterface = null
-        try {
-            ByeDpiBridge.nativeStop()
-        } catch (_: Exception) {
-        }
-        dohProxy?.stop()
+        val doh = dohProxy
         dohProxy = null
         serviceScope.cancel()
+
+        // Offload native pthread_join cleanup off the main thread to guarantee zero ANR
+        Thread({
+            try {
+                HevTunnelBridge.TProxyStopService()
+            } catch (_: Exception) {
+            }
+            try {
+                pfd?.close()
+            } catch (_: Exception) {
+            }
+            try {
+                ByeDpiBridge.nativeStop()
+            } catch (_: Exception) {
+            }
+            doh?.stop()
+        }, "onyxdpi-cleanup").start()
+
         super.onDestroy()
     }
 
@@ -433,7 +442,8 @@ class OnyxTunnelService : VpnService() {
             misc:
               task-stack-size: 81920
               tcp-buffer-size: 65536
-              udp-recv-buffer-size: 524288
+              udp-recv-buffer-size: 262144
+              max-session-count: 256
               connect-timeout: 10000
               tcp-read-write-timeout: 300000
               udp-read-write-timeout: 60000
@@ -458,15 +468,16 @@ class OnyxTunnelService : VpnService() {
         val cm = getSystemService(ConnectivityManager::class.java) ?: return
         val request = NetworkRequest.Builder()
             .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
             .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
             .build()
         val cb = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP_MR1) {
                     try {
-                        setUnderlyingNetworks(arrayOf(network))
-                    } catch (_: Exception) {
+                        // Let Android track its validated default network seamlessly (never pin to a dead link)
                         setUnderlyingNetworks(null)
+                    } catch (_: Exception) {
                     }
                 }
             }
@@ -553,5 +564,6 @@ class OnyxTunnelService : VpnService() {
         const val ACTION_RESTART = "com.onyxdpi.app.ACTION_RESTART"
         const val ACTION_UPDATE_NOTIFICATION = "com.onyxdpi.app.ACTION_UPDATE_NOTIFICATION"
         const val EXTRA_SHOW_NOTIFICATION = "extra_show_notification"
+        const val EXTRA_STARTED_AS_FOREGROUND = "extra_started_as_foreground"
     }
 }

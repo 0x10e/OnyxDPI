@@ -8,6 +8,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import java.io.ByteArrayOutputStream
 import java.net.DatagramPacket
 import java.net.DatagramSocket
@@ -33,6 +35,7 @@ class LocalDohProxy(
     )
 
     private val cache = ConcurrentHashMap<DnsPacketParser.QueryKey, CacheEntry>()
+    private val concurrencyLimit = Semaphore(permits = 32)
     private val preferredEndpointIdx = AtomicInteger(0)
     private val resolvedCount = AtomicLong(0L)
 
@@ -75,17 +78,19 @@ class LocalDohProxy(
                 val clientPort = packet.port
 
                 newScope.launch {
-                    val reply = resolveQuery(queryBytes)
-                    if (reply != null && !udpSocket.isClosed) {
-                        try {
-                            val outPacket = DatagramPacket(reply, reply.size, clientAddress, clientPort)
-                            synchronized(udpSocket) {
-                                if (!udpSocket.isClosed) {
-                                    udpSocket.send(outPacket)
+                    concurrencyLimit.withPermit {
+                        val reply = resolveQuery(queryBytes)
+                        if (reply != null && !udpSocket.isClosed) {
+                            try {
+                                val outPacket = DatagramPacket(reply, reply.size, clientAddress, clientPort)
+                                synchronized(udpSocket) {
+                                    if (!udpSocket.isClosed) {
+                                        udpSocket.send(outPacket)
+                                    }
                                 }
+                            } catch (_: Exception) {
+                                // Socket may have closed during stop
                             }
-                        } catch (_: Exception) {
-                            // Socket may have closed during stop
                         }
                     }
                 }

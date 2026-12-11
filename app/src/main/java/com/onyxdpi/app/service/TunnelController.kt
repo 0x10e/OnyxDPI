@@ -99,17 +99,20 @@ object TunnelController {
         preferForeground: Boolean,
     ) {
         if (preferForeground && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            intent.putExtra(OnyxTunnelService.EXTRA_STARTED_AS_FOREGROUND, true)
             try {
                 ContextCompat.startForegroundService(context, intent)
                 return
             } catch (_: Exception) {
-                // Fallback below
+                intent.putExtra(OnyxTunnelService.EXTRA_STARTED_AS_FOREGROUND, false)
             }
         }
         try {
+            intent.putExtra(OnyxTunnelService.EXTRA_STARTED_AS_FOREGROUND, false)
             context.startService(intent)
         } catch (_: Exception) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                intent.putExtra(OnyxTunnelService.EXTRA_STARTED_AS_FOREGROUND, true)
                 try {
                     ContextCompat.startForegroundService(context, intent)
                 } catch (_: Exception) {

@@ -20,7 +20,7 @@ data class InstalledAppItem(
 
 object InstalledAppsProvider {
 
-    private const val ICON_SIZE_PX = 96
+    private const val ICON_SIZE_PX = 72
     private val iconCache = ConcurrentHashMap<String, ImageBitmap>()
 
     val DISCORD_AND_BROWSER_PACKAGES = setOf(
@@ -70,7 +70,7 @@ object InstalledAppsProvider {
                 val drawable = context.packageManager.getApplicationIcon(packageName)
                 val bitmap = drawableToBitmap(drawable, ICON_SIZE_PX)
                 val imageBitmap = bitmap.asImageBitmap()
-                if (iconCache.size > 300) {
+                if (iconCache.size > 150) {
                     iconCache.clear()
                 }
                 iconCache[packageName] = imageBitmap

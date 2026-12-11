@@ -2,6 +2,10 @@
 
 ## 2026-12-11
 
+- **v1.0.7 Sabit Genişlikli Kayan Navbar, Sade Başlat Düğmesi & Uygulama İçi Otomatik Güncelleme**:
+  - Alt navbar (`OnyxFloatingNavBar`) sabit 4 eşit sütunlu `BoxWithConstraints` + arkada kayan kapsül (`animateDpAsState`) yapısına geçirildi; sekmeler arası geçişte ikon kayması ve metin taşması tamamen giderildi.
+  - Ana Başlat/Durdur düğmesinin ortasındaki logo kaldırılıp yalnızca net **BAŞLAT / DURDUR** tipografisi bırakıldı (Onyx Prism logosu üst başlıkta ve uygulama simgesinde korunuyor).
+  - Güncellemeler ekranında kullanıcıyı tarayıcıdan APK indirmeye yönlendirmek yerine doğrudan `PackageInstaller.Session` üzerinden uygulama içi otomatik güncelleme (`SelfUpdateReceiver` + `FileProvider` yedeği) eklendi.
 - **v1.0.6 Yeni Onyx Prism Logosu, Modern Morphing Navbar & Akıcı Sekme Animasyonları**:
   - Sıfırdan tasarlanan **Onyx Prism** marka logosu (iki yuvarlatılmış platin/titanyum köşe çerçevesi + kesimli zümrüt elmas çekirdek) uygulama simgesi, bildirim/Quick Tile ve özel `OnyxPrismMark` Compose bileşeniyle ana güç düğmesine entegre edildi.
   - Bağlanırken nefes alıp dönen, bağlandığında yaylı kilitlenen ve beklemede `%0` GPU kullanan logo animasyonları eklendi.

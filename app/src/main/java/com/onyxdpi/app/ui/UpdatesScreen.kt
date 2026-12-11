@@ -21,7 +21,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.InstallMobile
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SystemUpdate
@@ -236,7 +235,7 @@ fun UpdatesScreen(
                                     shape = RoundedCornerShape(12.dp),
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = OnyxColors.ActiveEmerald,
-                                        contentColor = OnyxColors.PureBlack
+                                        contentColor = OnyxColors.OnAccent
                                     )
                                 ) {
                                     Icon(
@@ -264,11 +263,11 @@ fun UpdatesScreen(
                                     shape = RoundedCornerShape(12.dp),
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = OnyxColors.ActiveEmerald,
-                                        contentColor = OnyxColors.PureBlack
+                                        contentColor = OnyxColors.OnAccent
                                     )
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.CloudDownload,
+                                        imageVector = Icons.Rounded.SystemUpdate,
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp)
                                     )

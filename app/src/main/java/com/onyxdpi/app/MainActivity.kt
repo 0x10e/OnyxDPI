@@ -15,18 +15,15 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -38,13 +35,16 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -379,10 +379,15 @@ class MainActivity : ComponentActivity() {
                     }
 
                     fun downloadAndInstall(release: GitHubReleaseInfo) {
-                        // Open direct GitHub Release APK link in system browser/download manager
-                        // Avoids REQUEST_INSTALL_PACKAGES Play Protect heuristic warning
-                        val targetUrl = release.apkDownloadUrl ?: release.htmlUrl
-                        GitHubUpdateChecker.openReleasesInBrowser(this@MainActivity, targetUrl)
+                        scope.launch {
+                            GitHubUpdateChecker.selfUpdateInApp(
+                                context = this@MainActivity,
+                                release = release,
+                                onProgress = { state ->
+                                    runOnUiThread { apkDownloadState = state }
+                                }
+                            )
+                        }
                     }
 
                     fun runAutoSetup() {
@@ -750,9 +755,8 @@ private fun PermissionStatusRow(
 }
 
 /**
- * Sculptural floating full-pill dock with spring-morphing active capsule.
- * Inactive tabs stay clean icon-only; the active tab smoothly expands into a high-contrast
- * obsidian pill with emerald icon and crisp white label.
+ * Zero-shift floating pill dock with 4 fixed equal-width slots and a spring-gliding
+ * active indicator behind the tabs. Tabs never jump, jitter, or clip on any screen width.
  */
 @Composable
 private fun OnyxFloatingNavBar(
@@ -779,152 +783,132 @@ private fun OnyxFloatingNavBar(
     } else {
         OnyxColors.BorderHairline
     }
+    val tabs = OnyxTab.entries
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .background(OnyxColors.PureBlack)
             .navigationBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = CircleShape,
+            shape = RoundedCornerShape(28.dp),
             color = OnyxColors.DockSurface,
             border = BorderStroke(width = 1.dp, color = dockBorderColor),
-            shadowElevation = if (isDark) 0.dp else 12.dp
+            shadowElevation = if (isDark) 0.dp else 10.dp
         ) {
-            Row(
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 7.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(6.dp)
             ) {
-                OnyxTab.entries.forEach { tab ->
-                    val isSelected = tab == activeTab
-                    val interactionSource = remember { MutableInteractionSource() }
-                    val isPressed by interactionSource.collectIsPressedAsState()
+                val slotWidth = maxWidth / tabs.size
+                val indicatorOffset by animateDpAsState(
+                    targetValue = slotWidth * activeTab.ordinal,
+                    animationSpec = spring(
+                        dampingRatio = 0.80f,
+                        stiffness = Spring.StiffnessMedium
+                    ),
+                    label = "navIndicatorOffset"
+                )
 
-                    val pillBg by animateColorAsState(
-                        targetValue = if (isSelected) activeCapsuleColor else androidx.compose.ui.graphics.Color.Transparent,
-                        animationSpec = tween(210),
-                        label = "navPillBg"
-                    )
-                    val pillBorder by animateColorAsState(
-                        targetValue = if (isSelected) {
-                            activeEmeraldIcon.copy(alpha = if (isDark) 0.28f else 0.38f)
-                        } else {
-                            androidx.compose.ui.graphics.Color.Transparent
-                        },
-                        animationSpec = tween(210),
-                        label = "navPillBorder"
-                    )
-                    val iconTint by animateColorAsState(
-                        targetValue = if (isSelected) activeEmeraldIcon else inactiveIconColor,
-                        animationSpec = tween(210),
-                        label = "navIconTint"
-                    )
-                    val iconScale by animateFloatAsState(
-                        targetValue = if (isSelected) 1.10f else 1.0f,
-                        animationSpec = spring(
-                            dampingRatio = 0.56f,
-                            stiffness = Spring.StiffnessMedium
-                        ),
-                        label = "navIconScale"
-                    )
-                    val pressScale by animateFloatAsState(
-                        targetValue = if (isPressed) 0.94f else 1.0f,
-                        animationSpec = spring(
-                            dampingRatio = 0.65f,
-                            stiffness = Spring.StiffnessMedium
-                        ),
-                        label = "navPressScale"
-                    )
+                // Gliding pill indicator strictly bounded to fixed equal slotWidth (zero layout shift)
+                Box(
+                    modifier = Modifier
+                        .offset(x = indicatorOffset)
+                        .width(slotWidth)
+                        .height(50.dp)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(activeCapsuleColor)
+                        .border(
+                            width = 1.dp,
+                            color = activeEmeraldIcon.copy(alpha = if (isDark) 0.25f else 0.35f),
+                            shape = RoundedCornerShape(22.dp)
+                        )
+                )
 
-                    Row(
-                        modifier = Modifier
-                            .graphicsLayer {
-                                scaleX = pressScale
-                                scaleY = pressScale
-                            }
-                            .clip(CircleShape)
-                            .background(pillBg)
-                            .border(width = 1.dp, color = pillBorder, shape = CircleShape)
-                            .semantics {
-                                role = Role.Tab
-                                selected = isSelected
-                            }
-                            .clickable(
-                                interactionSource = interactionSource,
-                                indication = null,
-                                onClick = { onSelectTab(tab) }
-                            )
-                            .animateContentSize(
-                                animationSpec = spring(
-                                    dampingRatio = 0.76f,
-                                    stiffness = Spring.StiffnessMediumLow
-                                )
-                            )
-                            .padding(
-                                horizontal = if (isSelected) 15.dp else 13.dp,
-                                vertical = 10.dp
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    tabs.forEach { tab ->
+                        val isSelected = tab == activeTab
+                        val interactionSource = remember { MutableInteractionSource() }
+                        val isPressed by interactionSource.collectIsPressedAsState()
+
+                        val iconTint by animateColorAsState(
+                            targetValue = if (isSelected) activeEmeraldIcon else inactiveIconColor,
+                            animationSpec = tween(200),
+                            label = "navIconTint"
+                        )
+                        val labelTint by animateColorAsState(
+                            targetValue = if (isSelected) activeLabelColor else inactiveIconColor,
+                            animationSpec = tween(200),
+                            label = "navLabelTint"
+                        )
+                        val pressScale by animateFloatAsState(
+                            targetValue = if (isPressed) 0.93f else 1.0f,
+                            animationSpec = spring(
+                                dampingRatio = 0.65f,
+                                stiffness = Spring.StiffnessMedium
                             ),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Box {
-                            Icon(
-                                imageVector = tab.icon,
-                                contentDescription = tab.label(strings),
-                                tint = iconTint,
-                                modifier = Modifier
-                                    .size(20.dp)
-                                    .graphicsLayer {
-                                        scaleX = iconScale
-                                        scaleY = iconScale
-                                    }
-                            )
-                            if (tab == OnyxTab.UPDATES && hasUpdateBadge && !isSelected) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .align(Alignment.TopEnd)
-                                        .clip(CircleShape)
-                                        .background(OnyxColors.ActiveEmerald)
-                                        .border(1.5.dp, OnyxColors.DockSurface, CircleShape)
-                                )
-                            }
-                        }
+                            label = "navPressScale"
+                        )
 
-                        AnimatedVisibility(
-                            visible = isSelected,
-                            enter = expandHorizontally(
-                                expandFrom = Alignment.Start,
-                                animationSpec = spring(
-                                    dampingRatio = 0.78f,
-                                    stiffness = Spring.StiffnessMedium
-                                )
-                            ) + fadeIn(tween(180)),
-                            exit = shrinkHorizontally(
-                                shrinkTowards = Alignment.Start,
-                                animationSpec = tween(150)
-                            ) + fadeOut(tween(110))
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .graphicsLayer {
+                                    scaleX = pressScale
+                                    scaleY = pressScale
+                                }
+                                .clip(RoundedCornerShape(22.dp))
+                                .semantics {
+                                    role = Role.Tab
+                                    selected = isSelected
+                                }
+                                .clickable(
+                                    interactionSource = interactionSource,
+                                    indication = null,
+                                    onClick = { onSelectTab(tab) }
+                                ),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = tab.label(strings),
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    letterSpacing = 0.1.sp,
-                                    color = activeLabelColor,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis
+                            Box {
+                                Icon(
+                                    imageVector = tab.icon,
+                                    contentDescription = tab.label(strings),
+                                    tint = iconTint,
+                                    modifier = Modifier.size(20.dp)
                                 )
+                                if (tab == OnyxTab.UPDATES && hasUpdateBadge && !isSelected) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .align(Alignment.TopEnd)
+                                            .clip(CircleShape)
+                                            .background(OnyxColors.ActiveEmerald)
+                                            .border(1.5.dp, OnyxColors.DockSurface, CircleShape)
+                                    )
+                                }
                             }
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = tab.label(strings),
+                                fontSize = 10.sp,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                color = labelTint,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                 }

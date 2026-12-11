@@ -1,7 +1,9 @@
 package com.onyxdpi.app.update
 
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInstaller
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -144,6 +146,108 @@ object GitHubUpdateChecker {
             apkList.firstOrNull { it.optString("name").lowercase().contains(primaryAbi) }?.let { return it }
         }
         return apkList.first()
+    }
+
+    /**
+     * Streams the latest release directly into Android's PackageInstaller.Session for seamless
+     * in-place self-updating without forcing the user to download an APK in a browser.
+     * Falls back to cached FileProvider install if PackageInstaller session fails on custom ROMs.
+     */
+    suspend fun selfUpdateInApp(
+        context: Context,
+        release: GitHubReleaseInfo,
+        onProgress: (ApkDownloadState) -> Unit,
+    ): Boolean = withContext(Dispatchers.IO) {
+        val urlStr = release.apkDownloadUrl
+        if (urlStr.isNullOrBlank()) {
+            onProgress(ApkDownloadState.Failed("Bu sürüm için paket bulunamadı."))
+            return@withContext false
+        }
+
+        if (!canRequestPackageInstalls(context)) {
+            openInstallPermissionSettings(context)
+            onProgress(ApkDownloadState.Failed("Güncelleme için 'Bilinmeyen uygulamaları yükle' iznini açıp tekrar dokun."))
+            return@withContext false
+        }
+
+        var conn: HttpURLConnection? = null
+        var session: PackageInstaller.Session? = null
+        try {
+            onProgress(ApkDownloadState.Downloading(0f, 0L, release.apkSizeBytes))
+            conn = openFollowingRedirects(urlStr)
+            val status = conn.responseCode
+            if (status !in 200..299) {
+                onProgress(ApkDownloadState.Failed("Güncelleme sunucusu hatası (HTTP $status)"))
+                return@withContext false
+            }
+
+            val totalBytes = conn.contentLengthLong.takeIf { it > 0L } ?: release.apkSizeBytes
+            val installer = context.packageManager.packageInstaller
+            val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+                setAppPackageName(context.packageName)
+                if (totalBytes > 0L) setSize(totalBytes)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+                }
+            }
+            val sessionId = installer.createSession(params)
+            session = installer.openSession(sessionId)
+
+            var written = 0L
+            var lastEmitMs = 0L
+            conn.inputStream.use { input ->
+                session.openWrite("onyxdpi_update.apk", 0, if (totalBytes > 0L) totalBytes else -1L).use { out ->
+                    val buffer = ByteArray(16 * 1024)
+                    var read = input.read(buffer)
+                    while (read != -1) {
+                        out.write(buffer, 0, read)
+                        written += read
+                        val now = System.currentTimeMillis()
+                        if (now - lastEmitMs >= 100L) {
+                            val pct = if (totalBytes > 0L) {
+                                (written.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
+                            } else {
+                                0f
+                            }
+                            onProgress(ApkDownloadState.Downloading(pct, written, totalBytes))
+                            lastEmitMs = now
+                        }
+                        read = input.read(buffer)
+                    }
+                    session.fsync(out)
+                }
+            }
+
+            onProgress(ApkDownloadState.Downloading(1f, written, totalBytes.coerceAtLeast(written)))
+
+            val callbackIntent = Intent(context, SelfUpdateReceiver::class.java)
+            val pendingFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+            } else {
+                PendingIntent.FLAG_UPDATE_CURRENT
+            }
+            val pending = PendingIntent.getBroadcast(context, sessionId, callbackIntent, pendingFlags)
+            session.commit(pending.intentSender)
+            session.close()
+            session = null
+            onProgress(ApkDownloadState.Idle)
+            true
+        } catch (_: Exception) {
+            try {
+                session?.abandon()
+                session?.close()
+            } catch (_: Exception) {
+            }
+            // Fallback to cached FileProvider installer on OEM ROMs that restrict PackageInstaller sessions
+            val file = downloadApk(context, release, onProgress)
+            if (file != null) {
+                launchApkInstaller(context, file)
+            } else {
+                false
+            }
+        } finally {
+            conn?.disconnect()
+        }
     }
 
     suspend fun downloadApk(

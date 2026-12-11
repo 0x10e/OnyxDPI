@@ -650,7 +650,6 @@ private fun HeroPowerButton(
 
     val outerBoxSize = buttonSize + 24.dp
     val haloSize = buttonSize + 14.dp
-    val markSize = if (buttonSize < 180.dp) 64.dp else 72.dp
 
     Box(
         modifier = Modifier
@@ -699,13 +698,14 @@ private fun HeroPowerButton(
             contentAlignment = Alignment.Center
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                OnyxPrismMark(
-                    status = status,
-                    isPressed = isPressed,
-                    showHalo = true,
-                    modifier = Modifier.size(markSize)
-                )
-                Spacer(modifier = Modifier.height(if (buttonSize < 180.dp) 6.dp else 8.dp))
+                if (isConnecting) {
+                    androidx.compose.material3.CircularProgressIndicator(
+                        color = accentColor,
+                        strokeWidth = 2.2.dp,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
                 AnimatedContent(
                     targetState = actionLabel,
                     transitionSpec = {
@@ -716,9 +716,9 @@ private fun HeroPowerButton(
                 ) { label ->
                     Text(
                         text = label,
-                        fontSize = if (buttonSize < 180.dp) 12.5.sp else 13.5.sp,
+                        fontSize = if (buttonSize < 180.dp) 18.sp else 21.sp,
                         fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 2.6.sp,
+                        letterSpacing = 3.6.sp,
                         color = accentColor
                     )
                 }

@@ -147,7 +147,7 @@ fun stringsFor(language: AppLanguage, systemLocale: Locale = Locale.getDefault()
 }
 
 private val TurkishStrings = AppStrings(
-    tabConnect = "Bağlantı", tabApps = "Uygulamalar", tabUpdates = "Güncelleme", tabSettings = "Ayarlar",
+    tabConnect = "Bağlantı", tabApps = "Uygulama", tabUpdates = "Güncelle", tabSettings = "Ayarlar",
     netWifi = "Wi-Fi", netCellular = "Mobil Veri", netEthernet = "Ethernet", netOffline = "Çevrimdışı",
     statusActive = "KORUMA AKTİF", statusConnecting = "BAĞLANIYOR...", statusError = "BAĞLANTI HATASI", statusReady = "HAZIR · YEREL DPI MOTORU",
     btnStart = "BAŞLAT", btnStop = "DURDUR", btnWait = "BEKLEYİN",
@@ -172,8 +172,8 @@ private val TurkishStrings = AppStrings(
     presetDiscord = "Discord ve Tarayıcıları Otomatik Seç", searchAppsHint = "Uygulama ara...",
     allAppsActiveTitle = "Tüm Uygulamalar Aktif", allAppsActiveBody = "Discord, tarayıcılar ve cihazdaki tüm uygulamalar DPI aşımından otomatik geçer.",
     updatesTitle = "Güncellemeler", checkingUpdates = "GitHub üzerinden son sürüm kontrol ediliyor...",
-    newVersionReadyFormat = "Yeni Sürüm Mevcut · %s", downloadingApkFormat = "APK indiriliyor... %%%d (%s)",
-    installApkBtn = "APK Kurulumunu Başlat", downloadAndInstallBtn = "Son Sürümü İndir ve Kur", openOnGithubBtn = "GitHub Sayfasında Aç",
+    newVersionReadyFormat = "Yeni Sürüm Mevcut · %s", downloadingApkFormat = "Güncelleniyor... %%%d (%s)",
+    installApkBtn = "Güncellemeyi Tamamla", downloadAndInstallBtn = "Şimdi Güncelle", openOnGithubBtn = "GitHub Sayfasında Aç",
     upToDateTitle = "En Güncel Sürümü Kullanıyorsun", installedVersionFormat = "Kurulu sürüm: v%s",
     checkAgainBtn = "Tekrar Kontrol Et", retryBtn = "Tekrar Dene", openGithubBtn = "GitHub'ı Aç", releaseHistoryHeader = "SÜRÜM GEÇMİŞİ (GITHUB)",
     guideScreenTitle = "Cihaz Koruması & Bilgi", detectedBrandFormat = "Otomatik algılanan cihaz: %s",
@@ -192,8 +192,8 @@ private val TurkishStrings = AppStrings(
     permNotifTitle = "Bildirim İzni", permNotifSub = "Bildirimden aç/kapat ve güncellemeler",
     permBatteryTitle = "Pil Koruması", permBatterySub = "Arka planda kapanmayı önler",
     permGranted = "Verildi", permGrantBtn = "İzinleri Ver", permDontAskBtn = "Bir Daha Sorma",
-    updateDialogTitleFormat = "Yeni Sürüm Mevcut (%s)", updateDialogBody = "OnyxDPI'nın son sürümü GitHub'da yayınlandı. Güncel APK dosyasını hemen indirebilirsin.",
-    updateDialogDownload = "Son Sürümü İndir", updateDialogLater = "Sonra"
+    updateDialogTitleFormat = "Yeni Sürüm Mevcut (%s)", updateDialogBody = "OnyxDPI'nın yeni sürümü hazır. Tek dokunuşla uygulamayı güncelleyebilirsin.",
+    updateDialogDownload = "Şimdi Güncelle", updateDialogLater = "Sonra"
 )
 
 private val EnglishStrings = AppStrings(
@@ -222,8 +222,8 @@ private val EnglishStrings = AppStrings(
     presetDiscord = "Auto-Select Discord & Browsers", searchAppsHint = "Search apps...",
     allAppsActiveTitle = "All Apps Active", allAppsActiveBody = "Discord, browsers, and all installed apps automatically pass through local DPI bypass.",
     updatesTitle = "Updates", checkingUpdates = "Checking GitHub for the latest release...",
-    newVersionReadyFormat = "Update Available · %s", downloadingApkFormat = "Downloading APK... %d%% (%s)",
-    installApkBtn = "Launch APK Installer", downloadAndInstallBtn = "Download & Install Latest", openOnGithubBtn = "Open on GitHub",
+    newVersionReadyFormat = "Update Available · %s", downloadingApkFormat = "Updating... %d%% (%s)",
+    installApkBtn = "Complete Update", downloadAndInstallBtn = "Update Now", openOnGithubBtn = "Open on GitHub",
     upToDateTitle = "You're Up to Date", installedVersionFormat = "Installed version: v%s",
     checkAgainBtn = "Check Again", retryBtn = "Retry", openGithubBtn = "Open GitHub", releaseHistoryHeader = "RELEASE HISTORY (GITHUB)",
     guideScreenTitle = "Device Guard & Info", detectedBrandFormat = "Detected device: %s",
@@ -242,8 +242,8 @@ private val EnglishStrings = AppStrings(
     permNotifTitle = "Notifications", permNotifSub = "Quick toggle & release updates",
     permBatteryTitle = "Battery Protection", permBatterySub = "Prevents background shutdown",
     permGranted = "Granted", permGrantBtn = "Grant Permissions", permDontAskBtn = "Don't Ask Again",
-    updateDialogTitleFormat = "New Version Available (%s)", updateDialogBody = "A newer release of OnyxDPI is live on GitHub. Download the latest APK now.",
-    updateDialogDownload = "Download Latest", updateDialogLater = "Later"
+    updateDialogTitleFormat = "New Version Available (%s)", updateDialogBody = "A newer version of OnyxDPI is ready. Update directly in one tap.",
+    updateDialogDownload = "Update Now", updateDialogLater = "Later"
 )
 
 private val SpanishStrings = EnglishStrings.copy(

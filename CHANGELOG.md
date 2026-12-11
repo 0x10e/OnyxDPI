@@ -2,6 +2,12 @@
 
 ## 2026-12-11
 
+- **v1.0.6 Yeni Onyx Prism Logosu, Modern Morphing Navbar & Akıcı Sekme Animasyonları**:
+  - Sıfırdan tasarlanan **Onyx Prism** marka logosu (iki yuvarlatılmış platin/titanyum köşe çerçevesi + kesimli zümrüt elmas çekirdek) uygulama simgesi, bildirim/Quick Tile ve özel `OnyxPrismMark` Compose bileşeniyle ana güç düğmesine entegre edildi.
+  - Bağlanırken nefes alıp dönen, bağlandığında yaylı kilitlenen ve beklemede `%0` GPU kullanan logo animasyonları eklendi.
+  - Alt gezinme çubuğu (`OnyxFloatingNavBar`) tamamen yenilendi: pasif sekmelerde sadece minimal simgeler, aktif sekmede yaylı (*spring*) animasyonla genişleyen tam yuvarlak kapsül tasarım.
+  - Sekmeler arası (`Bağlantı`, `Uygulamalar`, `Güncelleme`, `Ayarlar`) ve Cihaz Rehberi ekranı için `RTL` uyumlu yönlü kayma + solma (`AnimatedContent`) geçiş animasyonları eklendi.
+  - Tanıtım GIF'i, 4 ekranlı vitrin görseli ve marka logosu yeni Onyx Prism ve modern navbar ile güncellendi.
 - **v1.0.5 10 Dil Tam Yerelleştirme & Arapça RTL Desteği**:
   - Tema seçici (`Sistem / Koyu / Açık`) ve tüm ayar/güncelleme metinleri 10 dilin tamamında eksiksiz yerelleştirildi.
   - Arapça (`العربية`) seçildiğinde arayüz yönü otomatik sağdan sola (`RTL`) döner.

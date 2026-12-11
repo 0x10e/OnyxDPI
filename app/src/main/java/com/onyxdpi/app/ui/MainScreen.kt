@@ -1,20 +1,27 @@
 package com.onyxdpi.app.ui
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -37,7 +44,6 @@ import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
-import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.SignalCellularAlt
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.VerifiedUser
@@ -60,7 +66,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -72,6 +82,7 @@ import com.onyxdpi.app.model.AppFilterMode
 import com.onyxdpi.app.model.OnyxSettings
 import com.onyxdpi.app.model.TunnelState
 import com.onyxdpi.app.model.TunnelStatus
+import com.onyxdpi.app.ui.components.OnyxPrismMark
 import com.onyxdpi.app.ui.theme.OnyxColors
 import com.onyxdpi.app.util.ActiveNetworkType
 import com.onyxdpi.app.util.Formatters
@@ -108,17 +119,6 @@ fun MainScreen(
         }
     }
 
-    val statusDotColor by animateColorAsState(
-        targetValue = when (tunnelState.status) {
-            TunnelStatus.CONNECTED -> OnyxColors.ActiveEmerald
-            TunnelStatus.CONNECTING -> OnyxColors.ConnectingAmber
-            TunnelStatus.ERROR -> OnyxColors.ErrorRed
-            TunnelStatus.DISCONNECTED -> OnyxColors.TextMuted
-        },
-        animationSpec = tween(300),
-        label = "statusDot"
-    )
-
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
@@ -136,20 +136,20 @@ fun MainScreen(
                 .padding(horizontal = 20.dp, vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Minimalist Top Bar with live network badge + Guide shortcut
+            // Minimalist Top Bar with Onyx Prism mark + live network badge + Guide shortcut
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(statusDotColor)
+                    OnyxPrismMark(
+                        status = tunnelState.status,
+                        animate = false,
+                        showHalo = false,
+                        modifier = Modifier.size(22.dp)
                     )
-                    Spacer(modifier = Modifier.width(10.dp))
+                    Spacer(modifier = Modifier.width(9.dp))
                     Text(
                         text = "ONYX",
                         fontSize = 18.sp,
@@ -577,8 +577,20 @@ private fun HeroPowerButton(
     buttonSize: Dp,
     onClick: () -> Unit,
 ) {
+    val s = LocalStrings.current
     val isConnected = status == TunnelStatus.CONNECTED
     val isConnecting = status == TunnelStatus.CONNECTING
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.94f else 1.0f,
+        animationSpec = spring(
+            dampingRatio = 0.64f,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "heroPressScale"
+    )
 
     // Animate ONLY while connecting to keep idle GPU/battery usage at 0% once connected
     val connectingAlpha = if (isConnecting) {
@@ -587,15 +599,26 @@ private fun HeroPowerButton(
             initialValue = 0.24f,
             targetValue = 0.06f,
             animationSpec = infiniteRepeatable(
-                animation = tween(1400, easing = FastOutSlowInEasing),
+                animation = tween(1350, easing = FastOutSlowInEasing),
                 repeatMode = RepeatMode.Reverse
             ),
             label = "pulseAlpha"
         )
         anim
     } else {
-        0.14f
+        0f
     }
+
+    val staticHaloAlpha by animateFloatAsState(
+        targetValue = when (status) {
+            TunnelStatus.CONNECTED -> 0.14f
+            TunnelStatus.ERROR -> 0.10f
+            else -> 0f
+        },
+        animationSpec = tween(320),
+        label = "heroStaticHaloAlpha"
+    )
+    val haloAlpha = if (isConnecting) connectingAlpha else staticHaloAlpha
 
     val accentColor by animateColorAsState(
         targetValue = when (status) {
@@ -604,34 +627,46 @@ private fun HeroPowerButton(
             TunnelStatus.ERROR -> OnyxColors.ErrorRed
             TunnelStatus.DISCONNECTED -> OnyxColors.TextPrimary
         },
-        animationSpec = tween(350),
+        animationSpec = tween(320),
         label = "heroAccent"
     )
 
     val ringBorderColor by animateColorAsState(
         targetValue = when (status) {
-            TunnelStatus.CONNECTED -> OnyxColors.ActiveEmerald.copy(alpha = 0.7f)
-            TunnelStatus.CONNECTING -> OnyxColors.ConnectingAmber.copy(alpha = 0.7f)
+            TunnelStatus.CONNECTED -> OnyxColors.ActiveEmerald.copy(alpha = 0.72f)
+            TunnelStatus.CONNECTING -> OnyxColors.ConnectingAmber.copy(alpha = 0.72f)
             TunnelStatus.ERROR -> OnyxColors.ErrorRed.copy(alpha = 0.65f)
             TunnelStatus.DISCONNECTED -> OnyxColors.BorderStrong
         },
-        animationSpec = tween(350),
+        animationSpec = tween(320),
         label = "ringBorder"
     )
 
+    val actionLabel = when {
+        isConnected -> s.btnStop
+        isConnecting -> s.btnWait
+        else -> s.btnStart
+    }
+
     val outerBoxSize = buttonSize + 24.dp
     val haloSize = buttonSize + 14.dp
+    val markSize = if (buttonSize < 180.dp) 64.dp else 72.dp
 
     Box(
-        modifier = Modifier.size(outerBoxSize),
+        modifier = Modifier
+            .size(outerBoxSize)
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            },
         contentAlignment = Alignment.Center
     ) {
-        if (isConnected || isConnecting) {
+        if (haloAlpha > 0.005f) {
             Box(
                 modifier = Modifier
                     .size(haloSize)
                     .clip(CircleShape)
-                    .background(accentColor.copy(alpha = connectingAlpha))
+                    .background(accentColor.copy(alpha = haloAlpha))
             )
         }
 
@@ -652,33 +687,41 @@ private fun HeroPowerButton(
                     color = ringBorderColor,
                     shape = CircleShape
                 )
+                .semantics {
+                    role = Role.Button
+                    contentDescription = actionLabel
+                }
                 .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
+                    interactionSource = interactionSource,
                     indication = null,
                     onClick = onClick
                 ),
             contentAlignment = Alignment.Center
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(
-                    imageVector = Icons.Rounded.PowerSettingsNew,
-                    contentDescription = if (isConnected) "Durdur" else "Başlat",
-                    tint = accentColor,
-                    modifier = Modifier.size(if (buttonSize < 180.dp) 42.dp else 48.dp)
+                OnyxPrismMark(
+                    status = status,
+                    isPressed = isPressed,
+                    showHalo = true,
+                    modifier = Modifier.size(markSize)
                 )
-                Spacer(modifier = Modifier.height(8.dp))
-                val s = LocalStrings.current
-                Text(
-                    text = when {
-                        isConnected -> s.btnStop
-                        isConnecting -> s.btnWait
-                        else -> s.btnStart
+                Spacer(modifier = Modifier.height(if (buttonSize < 180.dp) 6.dp else 8.dp))
+                AnimatedContent(
+                    targetState = actionLabel,
+                    transitionSpec = {
+                        (fadeIn(tween(180)) + scaleIn(initialScale = 0.92f, animationSpec = tween(180))) togetherWith
+                            fadeOut(tween(120))
                     },
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 2.6.sp,
-                    color = accentColor
-                )
+                    label = "heroActionLabel"
+                ) { label ->
+                    Text(
+                        text = label,
+                        fontSize = if (buttonSize < 180.dp) 12.5.sp else 13.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 2.6.sp,
+                        color = accentColor
+                    )
+                }
             }
         }
     }

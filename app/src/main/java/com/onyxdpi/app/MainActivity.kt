@@ -14,10 +14,28 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -62,9 +80,15 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -500,127 +524,160 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
-                    if (showGuides) {
-                        DeviceGuidesScreen(
-                            isBatteryUnrestricted = isBatteryUnrestricted,
-                            onBack = {
-                                showGuides = false
-                                refreshPermissionStates()
-                            },
-                            onRefreshBatteryState = { refreshPermissionStates() }
-                        )
-                    } else {
-                        Scaffold(
-                            containerColor = OnyxColors.PureBlack,
-                            bottomBar = {
-                                OnyxFloatingNavBar(
-                                    activeTab = activeTab,
-                                    strings = s,
-                                    hasUpdateBadge = availableUpdateTag != null,
-                                    onSelectTab = { tab ->
-                                        activeTab = tab
-                                        if (tab == OnyxTab.HOME) {
-                                            refreshPermissionStates()
+                    val rtlFactor = if (layoutDirection == LayoutDirection.Rtl) -1 else 1
+                    AnimatedContent(
+                        targetState = showGuides,
+                        transitionSpec = {
+                            if (targetState) {
+                                (slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { rtlFactor * it / 5 } + fadeIn(tween(220))) togetherWith
+                                    (slideOutHorizontally(tween(200, easing = FastOutSlowInEasing)) { -rtlFactor * it / 8 } + fadeOut(tween(160)))
+                            } else {
+                                (slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { -rtlFactor * it / 5 } + fadeIn(tween(220))) togetherWith
+                                    (slideOutHorizontally(tween(200, easing = FastOutSlowInEasing)) { rtlFactor * it / 8 } + fadeOut(tween(160)))
+                            }
+                        },
+                        label = "guidesTransition"
+                    ) { guidesVisible ->
+                        if (guidesVisible) {
+                            DeviceGuidesScreen(
+                                isBatteryUnrestricted = isBatteryUnrestricted,
+                                onBack = {
+                                    showGuides = false
+                                    refreshPermissionStates()
+                                },
+                                onRefreshBatteryState = { refreshPermissionStates() }
+                            )
+                        } else {
+                            Scaffold(
+                                containerColor = OnyxColors.PureBlack,
+                                bottomBar = {
+                                    OnyxFloatingNavBar(
+                                        activeTab = activeTab,
+                                        strings = s,
+                                        isDark = darkTheme,
+                                        hasUpdateBadge = availableUpdateTag != null,
+                                        onSelectTab = { tab ->
+                                            activeTab = tab
+                                            if (tab == OnyxTab.HOME) {
+                                                refreshPermissionStates()
+                                            }
+                                            if (tab == OnyxTab.UPDATES && updateCheckResult is UpdateCheckResult.Idle) {
+                                                runUpdateCheck(showPromptIfNew = false)
+                                            }
                                         }
-                                        if (tab == OnyxTab.UPDATES && updateCheckResult is UpdateCheckResult.Idle) {
-                                            runUpdateCheck(showPromptIfNew = false)
+                                    )
+                                }
+                            ) { innerPadding ->
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(OnyxColors.PureBlack)
+                                        .padding(bottom = innerPadding.calculateBottomPadding())
+                                ) {
+                                    AnimatedContent(
+                                        targetState = activeTab,
+                                        transitionSpec = {
+                                            val forward = targetState.ordinal >= initialState.ordinal
+                                            val enter = slideInHorizontally(
+                                                animationSpec = tween(220, easing = FastOutSlowInEasing)
+                                            ) { width -> if (forward) rtlFactor * width / 6 else -rtlFactor * width / 6 } +
+                                                fadeIn(animationSpec = tween(200))
+                                            val exit = slideOutHorizontally(
+                                                animationSpec = tween(175, easing = FastOutSlowInEasing)
+                                            ) { width -> if (forward) -rtlFactor * width / 9 else rtlFactor * width / 9 } +
+                                                fadeOut(animationSpec = tween(145))
+                                            enter togetherWith exit
+                                        },
+                                        label = "tabTransition"
+                                    ) { tab ->
+                                        when (tab) {
+                                            OnyxTab.HOME -> MainScreen(
+                                                settings = settings,
+                                                tunnelState = tunnelState,
+                                                networkType = networkType,
+                                                isBatteryUnrestricted = isBatteryUnrestricted,
+                                                availableUpdateTag = availableUpdateTag,
+                                                onTogglePower = ::handleTogglePower,
+                                                onToggleNotification = ::handleToggleNotification,
+                                                onRunAutoSetup = ::runAutoSetup,
+                                                onOpenSettings = { activeTab = OnyxTab.SETTINGS },
+                                                onOpenApps = { activeTab = OnyxTab.APPS },
+                                                onOpenGuides = {
+                                                    refreshPermissionStates()
+                                                    showGuides = true
+                                                },
+                                                onOpenUpdates = { activeTab = OnyxTab.UPDATES }
+                                            )
+
+                                            OnyxTab.APPS -> AppSelectorScreen(
+                                                settings = settings,
+                                                onChangeFilterMode = { mode ->
+                                                    scope.launch {
+                                                        settingsRepo.setAppFilterMode(mode)
+                                                        restartIfActive()
+                                                    }
+                                                },
+                                                onTogglePackage = { pkg ->
+                                                    scope.launch {
+                                                        settingsRepo.togglePackage(pkg)
+                                                        restartIfActive()
+                                                    }
+                                                },
+                                                onApplyDiscordPreset = { pkgs ->
+                                                    scope.launch {
+                                                        settingsRepo.setSelectedPackages(pkgs)
+                                                        restartIfActive()
+                                                    }
+                                                }
+                                            )
+
+                                            OnyxTab.UPDATES -> UpdatesScreen(
+                                                checkResult = updateCheckResult,
+                                                downloadState = apkDownloadState,
+                                                onCheckNow = { runUpdateCheck(showPromptIfNew = false) },
+                                                onDownloadAndInstall = ::downloadAndInstall,
+                                                onInstallReadyApk = { file ->
+                                                    GitHubUpdateChecker.launchApkInstaller(this@MainActivity, file)
+                                                }
+                                            )
+
+                                            OnyxTab.SETTINGS -> SettingsScreen(
+                                                settings = settings,
+                                                isTunnelRunning = tunnelState.isRunning,
+                                                onSelectTheme = { mode ->
+                                                    scope.launch { settingsRepo.setThemeMode(mode) }
+                                                },
+                                                onSelectLanguage = { lang ->
+                                                    scope.launch { settingsRepo.setLanguage(lang) }
+                                                },
+                                                onSelectProfile = { profile ->
+                                                    scope.launch {
+                                                        settingsRepo.setProfile(profile)
+                                                        restartIfActive()
+                                                    }
+                                                },
+                                                onSaveCustomArgs = { args ->
+                                                    scope.launch { settingsRepo.setCustomArgs(args) }
+                                                },
+                                                onSelectDoh = { provider ->
+                                                    scope.launch {
+                                                        settingsRepo.setDohProvider(provider)
+                                                        restartIfActive()
+                                                    }
+                                                },
+                                                onToggleBlockQuic = { enabled ->
+                                                    scope.launch {
+                                                        settingsRepo.setBlockQuic(enabled)
+                                                        restartIfActive()
+                                                    }
+                                                },
+                                                onToggleAutoBoot = { enabled ->
+                                                    scope.launch { settingsRepo.setAutoStartOnBoot(enabled) }
+                                                },
+                                                onToggleNotification = ::handleToggleNotification
+                                            )
                                         }
                                     }
-                                )
-                            }
-                        ) { innerPadding ->
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(OnyxColors.PureBlack)
-                                    .padding(bottom = innerPadding.calculateBottomPadding())
-                            ) {
-                                when (activeTab) {
-                                    OnyxTab.HOME -> MainScreen(
-                                        settings = settings,
-                                        tunnelState = tunnelState,
-                                        networkType = networkType,
-                                        isBatteryUnrestricted = isBatteryUnrestricted,
-                                        availableUpdateTag = availableUpdateTag,
-                                        onTogglePower = ::handleTogglePower,
-                                        onToggleNotification = ::handleToggleNotification,
-                                        onRunAutoSetup = ::runAutoSetup,
-                                        onOpenSettings = { activeTab = OnyxTab.SETTINGS },
-                                        onOpenApps = { activeTab = OnyxTab.APPS },
-                                        onOpenGuides = {
-                                            refreshPermissionStates()
-                                            showGuides = true
-                                        },
-                                        onOpenUpdates = { activeTab = OnyxTab.UPDATES }
-                                    )
-
-                                    OnyxTab.APPS -> AppSelectorScreen(
-                                        settings = settings,
-                                        onChangeFilterMode = { mode ->
-                                            scope.launch {
-                                                settingsRepo.setAppFilterMode(mode)
-                                                restartIfActive()
-                                            }
-                                        },
-                                        onTogglePackage = { pkg ->
-                                            scope.launch {
-                                                settingsRepo.togglePackage(pkg)
-                                                restartIfActive()
-                                            }
-                                        },
-                                        onApplyDiscordPreset = { pkgs ->
-                                            scope.launch {
-                                                settingsRepo.setSelectedPackages(pkgs)
-                                                restartIfActive()
-                                            }
-                                        }
-                                    )
-
-                                    OnyxTab.UPDATES -> UpdatesScreen(
-                                        checkResult = updateCheckResult,
-                                        downloadState = apkDownloadState,
-                                        onCheckNow = { runUpdateCheck(showPromptIfNew = false) },
-                                        onDownloadAndInstall = ::downloadAndInstall,
-                                        onInstallReadyApk = { file ->
-                                            GitHubUpdateChecker.launchApkInstaller(this@MainActivity, file)
-                                        }
-                                    )
-
-                                    OnyxTab.SETTINGS -> SettingsScreen(
-                                        settings = settings,
-                                        isTunnelRunning = tunnelState.isRunning,
-                                        onSelectTheme = { mode ->
-                                            scope.launch { settingsRepo.setThemeMode(mode) }
-                                        },
-                                        onSelectLanguage = { lang ->
-                                            scope.launch { settingsRepo.setLanguage(lang) }
-                                        },
-                                        onSelectProfile = { profile ->
-                                            scope.launch {
-                                                settingsRepo.setProfile(profile)
-                                                restartIfActive()
-                                            }
-                                        },
-                                        onSaveCustomArgs = { args ->
-                                            scope.launch { settingsRepo.setCustomArgs(args) }
-                                        },
-                                        onSelectDoh = { provider ->
-                                            scope.launch {
-                                                settingsRepo.setDohProvider(provider)
-                                                restartIfActive()
-                                            }
-                                        },
-                                        onToggleBlockQuic = { enabled ->
-                                            scope.launch {
-                                                settingsRepo.setBlockQuic(enabled)
-                                                restartIfActive()
-                                            }
-                                        },
-                                        onToggleAutoBoot = { enabled ->
-                                            scope.launch { settingsRepo.setAutoStartOnBoot(enabled) }
-                                        },
-                                        onToggleNotification = ::handleToggleNotification
-                                    )
                                 }
                             }
                         }
@@ -693,87 +750,181 @@ private fun PermissionStatusRow(
 }
 
 /**
- * Modern floating capsule navigation dock that adapts cleanly to Dark OLED and Light Minimal themes.
+ * Sculptural floating full-pill dock with spring-morphing active capsule.
+ * Inactive tabs stay clean icon-only; the active tab smoothly expands into a high-contrast
+ * obsidian pill with emerald icon and crisp white label.
  */
 @Composable
 private fun OnyxFloatingNavBar(
     activeTab: OnyxTab,
     strings: AppStrings,
+    isDark: Boolean,
     hasUpdateBadge: Boolean,
     onSelectTab: (OnyxTab) -> Unit,
 ) {
+    val activeCapsuleColor = if (isDark) {
+        androidx.compose.ui.graphics.Color(0xFF171B24)
+    } else {
+        androidx.compose.ui.graphics.Color(0xFF11141B)
+    }
+    val activeEmeraldIcon = if (isDark) {
+        OnyxColors.ActiveEmerald
+    } else {
+        androidx.compose.ui.graphics.Color(0xFF34D399)
+    }
+    val inactiveIconColor = if (isDark) OnyxColors.TextMuted else OnyxColors.TextSecondary
+    val activeLabelColor = androidx.compose.ui.graphics.Color(0xFFF8FAFC)
+    val dockBorderColor = if (isDark) {
+        androidx.compose.ui.graphics.Color(0xFF222633)
+    } else {
+        OnyxColors.BorderHairline
+    }
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .background(OnyxColors.PureBlack)
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center
     ) {
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(24.dp),
+            shape = CircleShape,
             color = OnyxColors.DockSurface,
-            border = BorderStroke(1.dp, OnyxColors.BorderStrong),
-            shadowElevation = 6.dp
+            border = BorderStroke(width = 1.dp, color = dockBorderColor),
+            shadowElevation = if (isDark) 0.dp else 12.dp
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 6.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                    .padding(horizontal = 7.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 OnyxTab.entries.forEach { tab ->
-                    val selected = tab == activeTab
-                    val activePillBg = if (selected) OnyxColors.ActiveEmeraldDim else OnyxColors.DockSurface
-                    val activePillBorder = if (selected) OnyxColors.ActiveEmerald.copy(alpha = 0.35f) else OnyxColors.DockSurface
-                    val contentTint = when {
-                        selected -> OnyxColors.ActiveEmerald
-                        else -> OnyxColors.TextMuted
-                    }
+                    val isSelected = tab == activeTab
+                    val interactionSource = remember { MutableInteractionSource() }
+                    val isPressed by interactionSource.collectIsPressedAsState()
 
-                    Surface(
+                    val pillBg by animateColorAsState(
+                        targetValue = if (isSelected) activeCapsuleColor else androidx.compose.ui.graphics.Color.Transparent,
+                        animationSpec = tween(210),
+                        label = "navPillBg"
+                    )
+                    val pillBorder by animateColorAsState(
+                        targetValue = if (isSelected) {
+                            activeEmeraldIcon.copy(alpha = if (isDark) 0.28f else 0.38f)
+                        } else {
+                            androidx.compose.ui.graphics.Color.Transparent
+                        },
+                        animationSpec = tween(210),
+                        label = "navPillBorder"
+                    )
+                    val iconTint by animateColorAsState(
+                        targetValue = if (isSelected) activeEmeraldIcon else inactiveIconColor,
+                        animationSpec = tween(210),
+                        label = "navIconTint"
+                    )
+                    val iconScale by animateFloatAsState(
+                        targetValue = if (isSelected) 1.10f else 1.0f,
+                        animationSpec = spring(
+                            dampingRatio = 0.56f,
+                            stiffness = Spring.StiffnessMedium
+                        ),
+                        label = "navIconScale"
+                    )
+                    val pressScale by animateFloatAsState(
+                        targetValue = if (isPressed) 0.94f else 1.0f,
+                        animationSpec = spring(
+                            dampingRatio = 0.65f,
+                            stiffness = Spring.StiffnessMedium
+                        ),
+                        label = "navPressScale"
+                    )
+
+                    Row(
                         modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(18.dp))
+                            .graphicsLayer {
+                                scaleX = pressScale
+                                scaleY = pressScale
+                            }
+                            .clip(CircleShape)
+                            .background(pillBg)
+                            .border(width = 1.dp, color = pillBorder, shape = CircleShape)
+                            .semantics {
+                                role = Role.Tab
+                                selected = isSelected
+                            }
                             .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
+                                interactionSource = interactionSource,
                                 indication = null,
                                 onClick = { onSelectTab(tab) }
-                            ),
-                        shape = RoundedCornerShape(18.dp),
-                        color = activePillBg,
-                        border = BorderStroke(1.dp, activePillBorder)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Box {
-                                Icon(
-                                    imageVector = tab.icon,
-                                    contentDescription = tab.label(strings),
-                                    tint = contentTint,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                if (tab == OnyxTab.UPDATES && hasUpdateBadge) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(7.dp)
-                                            .align(Alignment.TopEnd)
-                                            .clip(CircleShape)
-                                            .background(OnyxColors.ActiveEmerald)
-                                    )
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(3.dp))
-                            Text(
-                                text = tab.label(strings),
-                                fontSize = 10.sp,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                color = if (selected) OnyxColors.ActiveEmerald else OnyxColors.TextSecondary,
-                                maxLines = 1
                             )
+                            .animateContentSize(
+                                animationSpec = spring(
+                                    dampingRatio = 0.76f,
+                                    stiffness = Spring.StiffnessMediumLow
+                                )
+                            )
+                            .padding(
+                                horizontal = if (isSelected) 15.dp else 13.dp,
+                                vertical = 10.dp
+                            ),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Box {
+                            Icon(
+                                imageVector = tab.icon,
+                                contentDescription = tab.label(strings),
+                                tint = iconTint,
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .graphicsLayer {
+                                        scaleX = iconScale
+                                        scaleY = iconScale
+                                    }
+                            )
+                            if (tab == OnyxTab.UPDATES && hasUpdateBadge && !isSelected) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .align(Alignment.TopEnd)
+                                        .clip(CircleShape)
+                                        .background(OnyxColors.ActiveEmerald)
+                                        .border(1.5.dp, OnyxColors.DockSurface, CircleShape)
+                                )
+                            }
+                        }
+
+                        AnimatedVisibility(
+                            visible = isSelected,
+                            enter = expandHorizontally(
+                                expandFrom = Alignment.Start,
+                                animationSpec = spring(
+                                    dampingRatio = 0.78f,
+                                    stiffness = Spring.StiffnessMedium
+                                )
+                            ) + fadeIn(tween(180)),
+                            exit = shrinkHorizontally(
+                                shrinkTowards = Alignment.Start,
+                                animationSpec = tween(150)
+                            ) + fadeOut(tween(110))
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = tab.label(strings),
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    letterSpacing = 0.1.sp,
+                                    color = activeLabelColor,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }

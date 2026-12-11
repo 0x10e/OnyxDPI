@@ -2,6 +2,9 @@
 
 ## 2026-12-11
 
+- **v1.0.3 İlk Kurulum İzin Akışı İyileştirmesi**:
+  - `ON_RESUME` yaşam döngüsü gözlemcisi ile ayarlardan dönüldüğünde izin durumları anında yenilenir; tüm gerekli izinler (Yerel Tünel, Pil Koruması ve Android 13+ Bildirim) onaylandığında kalıcı olarak kaydedilir ve bir daha sorulmaz.
+  - Android 8–12 cihazlarda bildirim izninin kurulum penceresini kilitlemesi engellendi.
 - **v1.0.2 Yeni İkon, 10 Dil, Açık/Koyu Tema & Ultra Düşük RAM/CPU**:
   - Yeni minimalist ayrık halka OnyxDPI uygulama/bildirim ikonu tasarlandı (`ic_launcher_foreground.xml`, `ic_onyx_shield.xml`, `assets/onyxdpi-icon.png`).
   - Telefon ana ekranından OnyxDPI simgesine dokunarak açılış animasyonlu yeni tanıtım GIF'i ve 4 ekranlı vitrin görseli yenilendi.

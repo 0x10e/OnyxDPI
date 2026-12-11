@@ -38,11 +38,11 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.PowerSettingsNew
-import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.SignalCellularAlt
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material.icons.rounded.Wifi
-import androidx.compose.material.icons.rounded.SignalCellularAlt
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -59,7 +59,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
@@ -68,6 +67,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.onyxdpi.app.i18n.LocalStrings
 import com.onyxdpi.app.model.AppFilterMode
 import com.onyxdpi.app.model.OnyxSettings
 import com.onyxdpi.app.model.TunnelState
@@ -92,6 +92,7 @@ fun MainScreen(
     onOpenGuides: () -> Unit,
     onOpenUpdates: () -> Unit,
 ) {
+    val s = LocalStrings.current
     val isConnected = tunnelState.status == TunnelStatus.CONNECTED
     val isConnecting = tunnelState.status == TunnelStatus.CONNECTING
 
@@ -194,8 +195,14 @@ fun MainScreen(
                                 modifier = Modifier.size(13.dp)
                             )
                             Spacer(modifier = Modifier.width(5.dp))
+                            val netLabel = when (networkType) {
+                                ActiveNetworkType.WIFI -> s.netWifi
+                                ActiveNetworkType.CELLULAR -> s.netCellular
+                                ActiveNetworkType.ETHERNET -> s.netEthernet
+                                ActiveNetworkType.NONE -> s.netOffline
+                            }
                             Text(
-                                text = networkType.label,
+                                text = netLabel,
                                 fontSize = 11.sp,
                                 fontFamily = FontFamily.Monospace,
                                 color = OnyxColors.TextSecondary
@@ -208,7 +215,7 @@ fun MainScreen(
                         contentDescription = "Cihaz ve İkon Rehberi"
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Shield,
+                            imageVector = Icons.Rounded.VerifiedUser,
                             contentDescription = null,
                             tint = if (!isBatteryUnrestricted) OnyxColors.ConnectingAmber else OnyxColors.TextSecondary,
                             modifier = Modifier.size(19.dp)
@@ -249,7 +256,7 @@ fun MainScreen(
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
-                                text = "Yeni sürüm mevcut (${availableUpdateTag.orEmpty()}) · Son sürümü indir",
+                                text = String.format(s.updateBannerFormat, availableUpdateTag.orEmpty()),
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = OnyxColors.ActiveEmerald,
@@ -289,10 +296,10 @@ fun MainScreen(
             ) {
                 Text(
                     text = when (tunnelState.status) {
-                        TunnelStatus.CONNECTED -> "KORUMA AKTİF · ${Formatters.formatDuration(elapsedMs)}"
-                        TunnelStatus.CONNECTING -> "BAĞLANIYOR..."
-                        TunnelStatus.ERROR -> "BAĞLANTI HATASI"
-                        TunnelStatus.DISCONNECTED -> "HAZIR · YEREL DPI MOTORU"
+                        TunnelStatus.CONNECTED -> "${s.statusActive} · ${Formatters.formatDuration(elapsedMs)}"
+                        TunnelStatus.CONNECTING -> s.statusConnecting
+                        TunnelStatus.ERROR -> s.statusError
+                        TunnelStatus.DISCONNECTED -> s.statusReady
                     },
                     fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace,
@@ -321,9 +328,9 @@ fun MainScreen(
 
             Text(
                 text = when {
-                    isConnected -> "Sunucusuz yerel tünel · Sıfır hız kaybı"
-                    isConnecting -> "Şifreli DNS ve paket aşımı hazırlanıyor"
-                    else -> "Başlat'a dokunarak erişim engellerini aş"
+                    isConnected -> s.subActive
+                    isConnecting -> s.subConnecting
+                    else -> s.subReady
                 },
                 fontSize = 13.sp,
                 color = OnyxColors.TextMuted
@@ -378,23 +385,23 @@ fun MainScreen(
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
                     MetricCell(
-                        label = "İNDİRME",
+                        label = s.metricDown,
                         value = if (isConnected) Formatters.formatBytes(tunnelState.stats.rxBytes) else "—",
                         highlight = isConnected
                     )
                     MetricCell(
-                        label = "YÜKLEME",
+                        label = s.metricUp,
                         value = if (isConnected) Formatters.formatBytes(tunnelState.stats.txBytes) else "—",
                         highlight = isConnected
                     )
                     MetricCell(
-                        label = "DoH DNS",
+                        label = s.metricDns,
                         value = if (isConnected) tunnelState.stats.dnsQueriesResolved.toString() else "—",
                         highlight = isConnected
                     )
                     MetricCell(
-                        label = "QUIC",
-                        value = if (isConnected) tunnelState.stats.quicPacketsBlocked.toString() else if (settings.blockQuic) "AÇIK" else "KAPALI",
+                        label = s.metricQuic,
+                        value = if (isConnected) tunnelState.stats.quicPacketsBlocked.toString() else if (settings.blockQuic) s.quicOn else s.quicOff,
                         highlight = isConnected
                     )
                 }
@@ -444,17 +451,13 @@ fun MainScreen(
                             Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.padding(end = 8.dp)) {
                                 Text(
-                                    text = "Bildirim Göster",
+                                    text = s.showNotifTitle,
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = OnyxColors.TextPrimary
                                 )
                                 Text(
-                                    text = if (settings.showNotification) {
-                                        "Bildirim panelinden tek dokunuşla aç/kapat"
-                                    } else {
-                                        "Gizli · Hızlı Ayarlar kutucuğu kullanılabilir"
-                                    },
+                                    text = if (settings.showNotification) s.showNotifOnSub else s.showNotifOffSub,
                                     fontSize = 12.sp,
                                     color = OnyxColors.TextMuted,
                                     maxLines = 1,
@@ -479,7 +482,7 @@ fun MainScreen(
                     HorizontalDivider(color = OnyxColors.BorderHairline, thickness = 1.dp)
 
                     QuickActionRow(
-                        title = "ISS Bypass Profili",
+                        title = s.ispProfileRow,
                         value = settings.profile.displayName,
                         onClick = onOpenSettings
                     )
@@ -487,12 +490,12 @@ fun MainScreen(
                     HorizontalDivider(color = OnyxColors.BorderHairline, thickness = 1.dp)
 
                     val filterSummary = when (settings.appFilterMode) {
-                        AppFilterMode.ALL_APPS -> "Tüm Uygulamalar"
-                        AppFilterMode.ONLY_SELECTED -> "Sadece ${settings.selectedPackages.size} uygulama"
-                        AppFilterMode.EXCLUDE_SELECTED -> "${settings.selectedPackages.size} uygulama hariç"
+                        AppFilterMode.ALL_APPS -> s.scopeAll
+                        AppFilterMode.ONLY_SELECTED -> String.format(s.scopeOnlyFormat, settings.selectedPackages.size)
+                        AppFilterMode.EXCLUDE_SELECTED -> String.format(s.scopeExcludeFormat, settings.selectedPackages.size)
                     }
                     QuickActionRow(
-                        title = "Uygulama Kapsamı",
+                        title = s.appScopeRow,
                         value = filterSummary,
                         onClick = onOpenApps
                     )
@@ -538,11 +541,7 @@ fun MainScreen(
                         }
                         Column {
                             Text(
-                                text = if (!isBatteryUnrestricted) {
-                                    "Tek Dokunuşla Otomatik Ayarla"
-                                } else {
-                                    "Cihaz Koruması & VPN İkonu Rehberi"
-                                },
+                                text = if (!isBatteryUnrestricted) s.autoSetupTitle else s.deviceGuideTitle,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = if (!isBatteryUnrestricted) OnyxColors.ConnectingAmber else OnyxColors.TextPrimary,
@@ -550,11 +549,7 @@ fun MainScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = if (!isBatteryUnrestricted) {
-                                    "En iyi Türkiye profili, şifreli DoH ve pil korumasını uygula"
-                                } else {
-                                    "Samsung Good Lock / Xiaomi AutoStart & ADB"
-                                },
+                                text = if (!isBatteryUnrestricted) s.autoSetupSub else s.deviceGuideSub,
                                 fontSize = 11.5.sp,
                                 color = OnyxColors.TextMuted,
                                 maxLines = 1,
@@ -585,25 +580,22 @@ private fun HeroPowerButton(
     val isConnected = status == TunnelStatus.CONNECTED
     val isConnecting = status == TunnelStatus.CONNECTING
 
-    val infiniteTransition = rememberInfiniteTransition(label = "powerPulse")
-    val pulseScale by infiniteTransition.animateFloat(
-        initialValue = 1.0f,
-        targetValue = 1.07f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1900, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pulseScale"
-    )
-    val pulseAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.24f,
-        targetValue = 0.05f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1900, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pulseAlpha"
-    )
+    // Animate ONLY while connecting to keep idle GPU/battery usage at 0% once connected
+    val connectingAlpha = if (isConnecting) {
+        val infiniteTransition = rememberInfiniteTransition(label = "connectPulse")
+        val anim by infiniteTransition.animateFloat(
+            initialValue = 0.24f,
+            targetValue = 0.06f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1400, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "pulseAlpha"
+        )
+        anim
+    } else {
+        0.14f
+    }
 
     val accentColor by animateColorAsState(
         targetValue = when (status) {
@@ -627,8 +619,8 @@ private fun HeroPowerButton(
         label = "ringBorder"
     )
 
-    val outerBoxSize = buttonSize + 28.dp
-    val haloSize = buttonSize + 12.dp
+    val outerBoxSize = buttonSize + 24.dp
+    val haloSize = buttonSize + 14.dp
 
     Box(
         modifier = Modifier.size(outerBoxSize),
@@ -638,9 +630,8 @@ private fun HeroPowerButton(
             Box(
                 modifier = Modifier
                     .size(haloSize)
-                    .scale(pulseScale)
                     .clip(CircleShape)
-                    .background(accentColor.copy(alpha = pulseAlpha))
+                    .background(accentColor.copy(alpha = connectingAlpha))
             )
         }
 
@@ -651,8 +642,8 @@ private fun HeroPowerButton(
                 .background(
                     Brush.radialGradient(
                         colors = listOf(
-                            if (isConnected) Color(0xFF0A1F18) else OnyxColors.SurfaceElevated,
-                            OnyxColors.PureBlack
+                            if (isConnected) OnyxColors.ButtonActiveCenter else OnyxColors.SurfaceElevated,
+                            OnyxColors.SurfaceCard
                         )
                     )
                 )
@@ -676,11 +667,12 @@ private fun HeroPowerButton(
                     modifier = Modifier.size(if (buttonSize < 180.dp) 42.dp else 48.dp)
                 )
                 Spacer(modifier = Modifier.height(8.dp))
+                val s = LocalStrings.current
                 Text(
                     text = when {
-                        isConnected -> "DURDUR"
-                        isConnecting -> "BEKLEYİN"
-                        else -> "BAŞLAT"
+                        isConnected -> s.btnStop
+                        isConnecting -> s.btnWait
+                        else -> s.btnStart
                     },
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.SemiBold,

@@ -49,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.onyxdpi.app.i18n.LocalStrings
 import com.onyxdpi.app.model.AppFilterMode
 import com.onyxdpi.app.model.OnyxSettings
 import com.onyxdpi.app.ui.theme.OnyxColors
@@ -63,6 +64,7 @@ fun AppSelectorScreen(
     onApplyDiscordPreset: (Set<String>) -> Unit,
 ) {
     val context = LocalContext.current
+    val s = LocalStrings.current
     var apps by remember { mutableStateOf<List<InstalledAppItem>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var query by remember { mutableStateOf("") }
@@ -93,7 +95,7 @@ fun AppSelectorScreen(
                 .padding(horizontal = 20.dp, vertical = 14.dp)
         ) {
             Text(
-                text = "Uygulama Seçici",
+                text = s.appsTitle,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = OnyxColors.TextPrimary
@@ -131,9 +133,9 @@ fun AppSelectorScreen(
                     ) {
                         Text(
                             text = when (mode) {
-                                AppFilterMode.ALL_APPS -> "Tümü"
-                                AppFilterMode.ONLY_SELECTED -> "Sadece Seçili"
-                                AppFilterMode.EXCLUDE_SELECTED -> "Hariç Tut"
+                                AppFilterMode.ALL_APPS -> s.modeAll
+                                AppFilterMode.ONLY_SELECTED -> s.modeOnly
+                                AppFilterMode.EXCLUDE_SELECTED -> s.modeExclude
                             },
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -177,7 +179,7 @@ fun AppSelectorScreen(
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = "Discord ve Tarayıcıları Otomatik Seç",
+                            text = s.presetDiscord,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
                             color = OnyxColors.ActiveEmerald,
@@ -194,7 +196,7 @@ fun AppSelectorScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp, vertical = 6.dp),
-                placeholder = { Text("Uygulama ara...", color = OnyxColors.TextMuted, fontSize = 14.sp) },
+                placeholder = { Text(s.searchAppsHint, color = OnyxColors.TextMuted, fontSize = 14.sp) },
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Rounded.Search,
@@ -319,14 +321,14 @@ fun AppSelectorScreen(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            text = "Tüm Uygulamalar Aktif",
+                            text = s.allAppsActiveTitle,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = OnyxColors.TextPrimary
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "Discord, tarayıcılar ve cihazdaki diğer tüm uygulamalar yerel DPI aşımından otomatik geçer. Sadece belirli uygulamaları seçmek veya banka/oyun uygulamalarını hariç tutmak için üstten mod değiştir.",
+                            text = s.allAppsActiveBody,
                             fontSize = 13.sp,
                             color = OnyxColors.TextSecondary
                         )

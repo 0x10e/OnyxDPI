@@ -3,14 +3,34 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Minimalist Obsidian Hexagon Shield + Emerald Core -->
+    <!-- Subtle inner halo ring for precision depth -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M54,24L30,36v18c0,15.5 10.2,29.5 24,33.5 13.8,-4 24,-18 24,-33.5V36L54,24z"
-        android:strokeWidth="4.2"
-        android:strokeColor="#F5F7FA"
-        android:strokeLineJoin="round" />
+        android:pathData="M54,32 A22,22 0 1,0 54,76 A22,22 0 1,0 54,32 Z"
+        android:strokeWidth="1.2"
+        android:strokeColor="#1FFFFFFF" />
+
+    <!-- Upper-left architectural platinum arc of the Onyx "O" -->
     <path
-        android:fillColor="#10B981"
-        android:pathData="M54,46a8,8 0 1,0 0,16 8,8 0 1,0 0,-16z" />
+        android:fillColor="#00000000"
+        android:pathData="M37.5,64.2 A19.5,19.5 0 0,1 63.8,37.2"
+        android:strokeWidth="5.6"
+        android:strokeColor="#F8FAFC"
+        android:strokeLineCap="round" />
+
+    <!-- Lower-right titanium silver arc (clean diagonal split) -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M70.5,43.8 A19.5,19.5 0 0,1 44.2,70.8"
+        android:strokeWidth="5.6"
+        android:strokeColor="#CBD5E1"
+        android:strokeLineCap="round" />
+
+    <!-- Clean mint-emerald pass-through beam symbolizing effortless packet flow -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M47.2,60.8 L60.8,47.2"
+        android:strokeWidth="5.2"
+        android:strokeColor="#10B981"
+        android:strokeLineCap="round" />
 </vector>

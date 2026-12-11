@@ -9,6 +9,9 @@ data class OnyxSettings(
     val autoStartOnBoot: Boolean = false,
     val appFilterMode: AppFilterMode = AppFilterMode.ALL_APPS,
     val selectedPackages: Set<String> = emptySet(),
+    val startupPermissionsDismissed: Boolean = false,
+    val language: AppLanguage = AppLanguage.SYSTEM,
+    val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
 ) {
     fun effectiveByeDpiArgs(): String {
         return if (profile == TurkeyIspProfile.CUSTOM) {

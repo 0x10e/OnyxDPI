@@ -2,6 +2,16 @@
 
 ## 2026-12-11
 
+- **v1.0.2 Yeni İkon, 10 Dil, Açık/Koyu Tema & Ultra Düşük RAM/CPU**:
+  - Yeni minimalist ayrık halka OnyxDPI uygulama/bildirim ikonu tasarlandı (`ic_launcher_foreground.xml`, `ic_onyx_shield.xml`, `assets/onyxdpi-icon.png`).
+  - Telefon ana ekranından OnyxDPI simgesine dokunarak açılış animasyonlu yeni tanıtım GIF'i ve 4 ekranlı vitrin görseli yenilendi.
+  - 10 dil desteği (`Türkçe, English, Español, Deutsch, Français, Русский, العربية, Português, Italiano, Azərbaycanca`) + otomatik telefon dili algılama ve Ayarlar'dan anında değiştirme eklendi.
+  - Koyu (Saf Siyah OLED) ve Açık tema desteği + otomatik sistem teması takibi eklendi.
+  - Modern yüzen kapsül alt gezinme çubuğu (`OnyxFloatingNavBar`) tasarlandı.
+  - Açılışta yalnızca eksik izinleri sırayla isteyen ve onaylandığında bir daha sormayan ilk kurulum izin akışı eklendi.
+  - Otomatik marka algılama (Samsung / Xiaomi) ve tanınmayan cihazlarda hızlı marka seçici eklendi; Play Protect yanlış uyarılarını azaltmak için geniş `QUERY_ALL_PACKAGES` yerine kapsamlı `<queries>` tanımlandı.
+  - Arka planda 15 saniyelik derin uyku sağlık kontrolü, `%0` bekleme GPU çizimi, düşürülmüş C tamponları (`max-session-count: 160`, `bfsize: 8192`) ve `LruCache` + `onTrimMemory` ile RAM/CPU/pil tüketimi en aza indirildi.
+  - Depoya İngilizce (`README.en.md`) ve İspanyolca (`README.es.md`) dokümantasyon eklendi.
 - **v1.0.1 Kararlılık ve Bellek Sertleştirmesi**:
   - `OnyxTunnelService.onDestroy()` kapanış temizliği ana iş parçacığından (main thread) arka plana alınarak ANR donma ihtimali sıfırlandı.
   - Android 12+ `ForegroundServiceDidNotStartInTimeException` çökmesini önleyen `EXTRA_STARTED_AS_FOREGROUND` garantisi eklendi.

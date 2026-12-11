@@ -45,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.onyxdpi.app.BuildConfig
+import com.onyxdpi.app.i18n.LocalStrings
 import com.onyxdpi.app.ui.theme.OnyxColors
 import com.onyxdpi.app.update.ApkDownloadState
 import com.onyxdpi.app.update.GitHubReleaseInfo
@@ -61,6 +62,7 @@ fun UpdatesScreen(
     onInstallReadyApk: (java.io.File) -> Unit,
 ) {
     val context = LocalContext.current
+    val s = LocalStrings.current
 
     Column(
         modifier = Modifier
@@ -79,7 +81,7 @@ fun UpdatesScreen(
         ) {
             Column {
                 Text(
-                    text = "Güncellemeler",
+                    text = s.updatesTitle,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = OnyxColors.TextPrimary
@@ -128,7 +130,7 @@ fun UpdatesScreen(
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
-                            text = "GitHub üzerinden son sürüm kontrol ediliyor...",
+                            text = s.checkingUpdates,
                             fontSize = 13.5.sp,
                             color = OnyxColors.TextSecondary
                         )
@@ -163,7 +165,7 @@ fun UpdatesScreen(
                             Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Yeni Sürüm Mevcut · ${latest.tagName}",
+                                    text = String.format(s.newVersionReadyFormat, latest.tagName),
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = OnyxColors.ActiveEmerald
@@ -210,7 +212,7 @@ fun UpdatesScreen(
                             is ApkDownloadState.Downloading -> {
                                 val pct = (downloadState.progress * 100).toInt().coerceIn(0, 100)
                                 Text(
-                                    text = "APK indiriliyor... %$pct (${Formatters.formatBytes(downloadState.downloadedBytes)})",
+                                    text = String.format(s.downloadingApkFormat, pct, Formatters.formatBytes(downloadState.downloadedBytes)),
                                     fontSize = 12.sp,
                                     fontFamily = FontFamily.Monospace,
                                     color = OnyxColors.ActiveEmerald
@@ -243,7 +245,7 @@ fun UpdatesScreen(
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    Text("APK Kurulumunu Başlat", fontWeight = FontWeight.SemiBold)
+                                    Text(s.installApkBtn, fontWeight = FontWeight.SemiBold)
                                 }
                             }
 
@@ -271,7 +273,7 @@ fun UpdatesScreen(
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Son Sürümü İndir ve Kur", fontWeight = FontWeight.SemiBold)
+                                    Text(s.downloadAndInstallBtn, fontWeight = FontWeight.SemiBold)
                                 }
                             }
                         }
@@ -290,7 +292,7 @@ fun UpdatesScreen(
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("GitHub Sayfasında Aç", color = OnyxColors.TextPrimary)
+                            Text(s.openOnGithubBtn, color = OnyxColors.TextPrimary)
                         }
                     }
                 }
@@ -314,13 +316,13 @@ fun UpdatesScreen(
                             Spacer(modifier = Modifier.width(10.dp))
                             Column {
                                 Text(
-                                    text = "En Güncel Sürümü Kullanıyorsun",
+                                    text = s.upToDateTitle,
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = OnyxColors.TextPrimary
                                 )
                                 Text(
-                                    text = "Kurulu sürüm: v${BuildConfig.VERSION_NAME}",
+                                    text = String.format(s.installedVersionFormat, BuildConfig.VERSION_NAME),
                                     fontSize = 12.sp,
                                     color = OnyxColors.TextMuted
                                 )
@@ -342,7 +344,7 @@ fun UpdatesScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Tekrar Kontrol Et", fontWeight = FontWeight.SemiBold)
+                            Text(s.checkAgainBtn, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -381,7 +383,7 @@ fun UpdatesScreen(
                                     contentColor = OnyxColors.PureBlack
                                 )
                             ) {
-                                Text("Tekrar Dene", fontWeight = FontWeight.SemiBold)
+                                Text(s.retryBtn, fontWeight = FontWeight.SemiBold)
                             }
                             OutlinedButton(
                                 onClick = { GitHubUpdateChecker.openReleasesInBrowser(context) },
@@ -389,7 +391,7 @@ fun UpdatesScreen(
                                 shape = RoundedCornerShape(12.dp),
                                 border = BorderStroke(1.dp, OnyxColors.BorderStrong)
                             ) {
-                                Text("GitHub'ı Aç", color = OnyxColors.TextPrimary)
+                                Text(s.openGithubBtn, color = OnyxColors.TextPrimary)
                             }
                         }
                     }
@@ -406,7 +408,7 @@ fun UpdatesScreen(
 
         if (releases.isNotEmpty()) {
             Text(
-                text = "SÜRÜM GEÇMİŞİ (GITHUB)",
+                text = s.releaseHistoryHeader,
                 fontSize = 11.sp,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.SemiBold,

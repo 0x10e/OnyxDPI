@@ -22,6 +22,14 @@ object TunnelController {
     private val _state = MutableStateFlow(TunnelState())
     val state: StateFlow<TunnelState> = _state.asStateFlow()
 
+    @Volatile
+    var isUiVisible: Boolean = false
+        private set
+
+    fun setUiVisible(visible: Boolean) {
+        isUiVisible = visible
+    }
+
     internal fun updateState(transform: (TunnelState) -> TunnelState) {
         _state.value = transform(_state.value)
     }

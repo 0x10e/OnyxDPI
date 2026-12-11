@@ -9,6 +9,8 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.onyxdpi.app.model.AppFilterMode
+import com.onyxdpi.app.model.AppLanguage
+import com.onyxdpi.app.model.AppThemeMode
 import com.onyxdpi.app.model.DohProvider
 import com.onyxdpi.app.model.OnyxSettings
 import com.onyxdpi.app.model.TurkeyIspProfile
@@ -29,6 +31,9 @@ class SettingsRepository(private val context: Context) {
         val AUTO_START_ON_BOOT = booleanPreferencesKey("auto_start_on_boot")
         val APP_FILTER_MODE = stringPreferencesKey("app_filter_mode")
         val SELECTED_PACKAGES = stringSetPreferencesKey("selected_packages")
+        val STARTUP_PERMS_DISMISSED = booleanPreferencesKey("startup_perms_dismissed")
+        val LANGUAGE_CODE = stringPreferencesKey("language_code")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
     }
 
     val settingsFlow: Flow<OnyxSettings> = context.onyxDataStore.data.map { prefs ->
@@ -41,6 +46,9 @@ class SettingsRepository(private val context: Context) {
             autoStartOnBoot = prefs[Keys.AUTO_START_ON_BOOT] ?: false,
             appFilterMode = AppFilterMode.fromId(prefs[Keys.APP_FILTER_MODE]),
             selectedPackages = prefs[Keys.SELECTED_PACKAGES] ?: emptySet(),
+            startupPermissionsDismissed = prefs[Keys.STARTUP_PERMS_DISMISSED] ?: false,
+            language = AppLanguage.fromCode(prefs[Keys.LANGUAGE_CODE]),
+            themeMode = AppThemeMode.fromId(prefs[Keys.THEME_MODE]),
         )
     }
 
@@ -76,6 +84,18 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setSelectedPackages(packages: Set<String>) {
         context.onyxDataStore.edit { it[Keys.SELECTED_PACKAGES] = packages }
+    }
+
+    suspend fun setStartupPermissionsDismissed(dismissed: Boolean) {
+        context.onyxDataStore.edit { it[Keys.STARTUP_PERMS_DISMISSED] = dismissed }
+    }
+
+    suspend fun setLanguage(language: AppLanguage) {
+        context.onyxDataStore.edit { it[Keys.LANGUAGE_CODE] = language.code }
+    }
+
+    suspend fun setThemeMode(mode: AppThemeMode) {
+        context.onyxDataStore.edit { it[Keys.THEME_MODE] = mode.id }
     }
 
     suspend fun togglePackage(packageName: String) {

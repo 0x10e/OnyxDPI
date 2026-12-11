@@ -42,12 +42,12 @@ static atomic_int g_exit_code = 0;
 static void reset_byedpi_defaults(void) {
     memset(&params, 0, sizeof(params));
     params.await_int = 10;
-    params.cache_ttl = 100800;
+    params.cache_ttl = 21600;
     params.ipv6 = 1;
     params.resolve = 1;
     params.udp = 1;
-    params.max_open = 512;
-    params.bfsize = 16384;
+    params.max_open = 256;
+    params.bfsize = 8192;
     params.baddr.in6.sin6_family = AF_INET6;
     params.laddr.in.sin_family = AF_INET;
     params.debug = 0;

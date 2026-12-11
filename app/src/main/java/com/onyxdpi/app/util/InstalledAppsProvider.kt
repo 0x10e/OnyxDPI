@@ -6,11 +6,11 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.Drawable
+import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.util.concurrent.ConcurrentHashMap
 
 data class InstalledAppItem(
     val packageName: String,
@@ -20,8 +20,9 @@ data class InstalledAppItem(
 
 object InstalledAppsProvider {
 
-    private const val ICON_SIZE_PX = 72
-    private val iconCache = ConcurrentHashMap<String, ImageBitmap>()
+    private const val ICON_SIZE_PX = 64
+    private const val MAX_CACHED_ICONS = 80
+    private val iconCache = object : LruCache<String, ImageBitmap>(MAX_CACHED_ICONS) {}
 
     val DISCORD_AND_BROWSER_PACKAGES = setOf(
         "com.discord",
@@ -38,6 +39,12 @@ object InstalledAppsProvider {
         "com.mi.globalbrowser",
         "com.microsoft.emmx"
     )
+
+    fun clearIconCache() {
+        synchronized(iconCache) {
+            iconCache.evictAll()
+        }
+    }
 
     suspend fun loadInstalledApps(context: Context): List<InstalledAppItem> = withContext(Dispatchers.IO) {
         val pm = context.packageManager
@@ -64,16 +71,18 @@ object InstalledAppsProvider {
     }
 
     suspend fun loadAppIcon(context: Context, packageName: String): ImageBitmap? {
-        iconCache[packageName]?.let { return it }
+        synchronized(iconCache) {
+            iconCache.get(packageName)
+        }?.let { return it }
+
         return withContext(Dispatchers.IO) {
             try {
                 val drawable = context.packageManager.getApplicationIcon(packageName)
                 val bitmap = drawableToBitmap(drawable, ICON_SIZE_PX)
                 val imageBitmap = bitmap.asImageBitmap()
-                if (iconCache.size > 150) {
-                    iconCache.clear()
+                synchronized(iconCache) {
+                    iconCache.put(packageName, imageBitmap)
                 }
-                iconCache[packageName] = imageBitmap
                 imageBitmap
             } catch (_: Exception) {
                 null

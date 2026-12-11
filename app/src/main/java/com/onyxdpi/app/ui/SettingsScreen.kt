@@ -4,7 +4,10 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,6 +23,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -41,15 +47,21 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.onyxdpi.app.i18n.LocalStrings
+import com.onyxdpi.app.model.AppLanguage
+import com.onyxdpi.app.model.AppThemeMode
 import com.onyxdpi.app.model.DohProvider
 import com.onyxdpi.app.model.OnyxSettings
 import com.onyxdpi.app.model.TurkeyIspProfile
 import com.onyxdpi.app.ui.theme.OnyxColors
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     settings: OnyxSettings,
     isTunnelRunning: Boolean,
+    onSelectTheme: (AppThemeMode) -> Unit,
+    onSelectLanguage: (AppLanguage) -> Unit,
     onSelectProfile: (TurkeyIspProfile) -> Unit,
     onSaveCustomArgs: (String) -> Unit,
     onSelectDoh: (DohProvider) -> Unit,
@@ -57,6 +69,7 @@ fun SettingsScreen(
     onToggleAutoBoot: (Boolean) -> Unit,
     onToggleNotification: (Boolean) -> Unit,
 ) {
+    val s = LocalStrings.current
     var customArgsDraft by remember(settings.customArgs) { mutableStateOf(settings.customArgs) }
 
     Column(
@@ -66,24 +79,19 @@ fun SettingsScreen(
             .statusBarsPadding()
             .imePadding()
     ) {
-        // Header
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp, vertical = 14.dp)
         ) {
             Text(
-                text = "Ayarlar",
+                text = s.settingsTitle,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = OnyxColors.TextPrimary
             )
             Text(
-                text = if (isTunnelRunning) {
-                    "Değişiklikler aktif tünele otomatik uygulanır"
-                } else {
-                    "Türkiye ISS profilleri, şifreli DNS ve sistem seçenekleri"
-                },
+                text = if (isTunnelRunning) s.settingsLiveSub else s.settingsIdleSub,
                 fontSize = 12.sp,
                 color = if (isTunnelRunning) OnyxColors.ActiveEmerald else OnyxColors.TextMuted
             )
@@ -93,11 +101,96 @@ fun SettingsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp),
+                .padding(horizontal = 20.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
-            // Section 1: Turkey ISP Profiles
-            SectionHeader("TÜRKİYE ISS PROFİLLERİ")
+            // Theme Selector (System / Dark OLED / Light)
+            SectionHeader("TEMA · APPEARANCE")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val themes = listOf(
+                    Triple(AppThemeMode.SYSTEM, "Sistem", Icons.Rounded.PhoneAndroid),
+                    Triple(AppThemeMode.DARK, "Koyu", Icons.Rounded.DarkMode),
+                    Triple(AppThemeMode.LIGHT, "Açık", Icons.Rounded.LightMode),
+                )
+                themes.forEach { (mode, label, icon) ->
+                    val selected = settings.themeMode == mode
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { onSelectTheme(mode) },
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (selected) OnyxColors.TextPrimary else OnyxColors.SurfaceCard,
+                        border = BorderStroke(
+                            1.dp,
+                            if (selected) OnyxColors.TextPrimary else OnyxColors.BorderHairline
+                        )
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                tint = if (selected) OnyxColors.PureBlack else OnyxColors.TextSecondary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = label,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (selected) OnyxColors.PureBlack else OnyxColors.TextSecondary
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 10-Language Selector (Auto Phone Locale + 10 Languages)
+            SectionHeader(s.sectionLanguage)
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                color = OnyxColors.SurfaceCard,
+                border = BorderStroke(1.dp, OnyxColors.BorderHairline)
+            ) {
+                FlowRow(
+                    modifier = Modifier.padding(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    AppLanguage.entries.forEach { lang ->
+                        val selected = settings.language == lang
+                        val label = if (lang == AppLanguage.SYSTEM) s.languageSystem else lang.nativeName
+                        Surface(
+                            modifier = Modifier.clickable { onSelectLanguage(lang) },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (selected) OnyxColors.ActiveEmeraldDim else OnyxColors.SurfaceElevated,
+                            border = BorderStroke(
+                                1.dp,
+                                if (selected) OnyxColors.ActiveEmerald.copy(alpha = 0.6f) else OnyxColors.BorderHairline
+                            )
+                        ) {
+                            Box(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                                Text(
+                                    text = label,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (selected) OnyxColors.ActiveEmerald else OnyxColors.TextPrimary
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Turkey ISP Profiles
+            SectionHeader(s.sectionIspProfiles)
             Surface(
                 shape = RoundedCornerShape(18.dp),
                 color = OnyxColors.SurfaceCard,
@@ -114,11 +207,7 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                imageVector = if (selected) {
-                                    Icons.Rounded.CheckCircle
-                                } else {
-                                    Icons.Rounded.RadioButtonUnchecked
-                                },
+                                imageVector = if (selected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
                                 contentDescription = null,
                                 tint = if (selected) OnyxColors.ActiveEmerald else OnyxColors.TextMuted,
                                 modifier = Modifier.size(20.dp)
@@ -153,7 +242,7 @@ fun SettingsScreen(
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
                         Text(
-                            text = "Özel ByeDPI Argümanları",
+                            text = s.customArgsTitle,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
                             color = OnyxColors.TextPrimary
@@ -192,8 +281,8 @@ fun SettingsScreen(
                 }
             }
 
-            // Section 2: Encrypted DoH DNS
-            SectionHeader("ŞİFRELİ DNS (DoH · DNS ENGELİ AŞMA)")
+            // Encrypted DoH DNS
+            SectionHeader(s.sectionDoh)
             Surface(
                 shape = RoundedCornerShape(18.dp),
                 color = OnyxColors.SurfaceCard,
@@ -210,11 +299,7 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                imageVector = if (selected) {
-                                    Icons.Rounded.CheckCircle
-                                } else {
-                                    Icons.Rounded.RadioButtonUnchecked
-                                },
+                                imageVector = if (selected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
                                 contentDescription = null,
                                 tint = if (selected) OnyxColors.ActiveEmerald else OnyxColors.TextMuted,
                                 modifier = Modifier.size(20.dp)
@@ -241,8 +326,8 @@ fun SettingsScreen(
                 }
             }
 
-            // Section 3: Engine & System Switches
-            SectionHeader("MOTOR VE SİSTEM")
+            // Engine & System switches
+            SectionHeader(s.sectionEngine)
             Surface(
                 shape = RoundedCornerShape(18.dp),
                 color = OnyxColors.SurfaceCard,
@@ -250,29 +335,28 @@ fun SettingsScreen(
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     SettingsSwitchRow(
-                        title = "QUIC (UDP/443) Engelle",
-                        subtitle = "Tarayıcı ve Discord'u TCP/TLS'e geçirerek DPI aşımını garantiler (Önerilen)",
+                        title = s.quicSwitchTitle,
+                        subtitle = s.quicSwitchSub,
                         checked = settings.blockQuic,
                         onCheckedChange = onToggleBlockQuic
                     )
                     HorizontalDivider(color = OnyxColors.BorderHairline, thickness = 1.dp)
                     SettingsSwitchRow(
-                        title = "Bildirim Kontrolü",
-                        subtitle = "Bildirim çubuğundan tek dokunuşla Başlat / Kapat",
+                        title = s.notifSwitchTitle,
+                        subtitle = s.notifSwitchSub,
                         checked = settings.showNotification,
                         onCheckedChange = onToggleNotification
                     )
                     HorizontalDivider(color = OnyxColors.BorderHairline, thickness = 1.dp)
                     SettingsSwitchRow(
-                        title = "Açılışta Otomatik Başlat",
-                        subtitle = "Telefon yeniden başlatıldığında OnyxDPI otomatik açılır",
+                        title = s.bootSwitchTitle,
+                        subtitle = s.bootSwitchSub,
                         checked = settings.autoStartOnBoot,
                         onCheckedChange = onToggleAutoBoot
                     )
                 }
             }
 
-            // Quick Settings Tile tip
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = OnyxColors.SurfaceCard,
@@ -280,14 +364,14 @@ fun SettingsScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
-                        text = "Hızlı Ayarlar Kutucuğu (Quick Tile)",
+                        text = s.quickTileTitle,
                         fontSize = 13.5.sp,
                         fontWeight = FontWeight.Medium,
                         color = OnyxColors.TextPrimary
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Bildirim panelini aşağı çekip Düzenle'ye basarak 'OnyxDPI' kutucuğunu üst panele ekleyebilirsin. Bildirim kapalıyken bile tek dokunuşla açılıp kapanır.",
+                        text = s.quickTileBody,
                         fontSize = 12.sp,
                         lineHeight = 18.sp,
                         color = OnyxColors.TextSecondary

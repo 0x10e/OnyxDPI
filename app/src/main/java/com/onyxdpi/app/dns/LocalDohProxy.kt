@@ -35,7 +35,7 @@ class LocalDohProxy(
     )
 
     private val cache = ConcurrentHashMap<DnsPacketParser.QueryKey, CacheEntry>()
-    private val concurrencyLimit = Semaphore(permits = 32)
+    private val concurrencyLimit = Semaphore(permits = 24)
     private val preferredEndpointIdx = AtomicInteger(0)
     private val resolvedCount = AtomicLong(0L)
 
@@ -182,8 +182,8 @@ class LocalDohProxy(
         return try {
             conn = (URL(endpointUrl).openConnection() as HttpsURLConnection).apply {
                 requestMethod = "POST"
-                connectTimeout = 3000
-                readTimeout = 3500
+                connectTimeout = 2500
+                readTimeout = 3000
                 doOutput = true
                 useCaches = false
                 setRequestProperty("Content-Type", "application/dns-message")
@@ -238,7 +238,7 @@ class LocalDohProxy(
     companion object {
         private const val TAG = "OnyxDPI-DoH"
         private const val MAX_DNS_PACKET_SIZE = 4096
-        private const val MAX_CACHE_ENTRIES = 1024
+        private const val MAX_CACHE_ENTRIES = 512
         private const val FALLBACK_DNS_HOST = "77.88.88.8"
         private const val FALLBACK_DNS_PORT = 1253
     }

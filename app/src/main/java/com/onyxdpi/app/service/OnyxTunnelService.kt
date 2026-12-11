@@ -440,13 +440,13 @@ class OnyxTunnelService : VpnService() {
               address: 127.0.0.1
               udp: 'udp'
             misc:
-              task-stack-size: 81920
-              tcp-buffer-size: 65536
-              udp-recv-buffer-size: 262144
-              max-session-count: 256
+              task-stack-size: 65536
+              tcp-buffer-size: 32768
+              udp-recv-buffer-size: 131072
+              max-session-count: 160
               connect-timeout: 10000
-              tcp-read-write-timeout: 300000
-              udp-read-write-timeout: 60000
+              tcp-read-write-timeout: 120000
+              udp-read-write-timeout: 45000
               log-level: warn
         """.trimIndent()
 
@@ -511,7 +511,9 @@ class OnyxTunnelService : VpnService() {
         statsJob?.cancel()
         statsJob = serviceScope.launch {
             while (isActive) {
-                delay(1000L)
+                // Poll every 1.5s only while UI is on screen; sleep 15s in background to save CPU & battery
+                val pollDelayMs = if (TunnelController.isUiVisible) 1500L else 15_000L
+                delay(pollDelayMs)
                 if (!ByeDpiBridge.nativeIsRunning() || !HevTunnelBridge.TProxyIsRunning()) {
                     Log.w(TAG, "Native engine stopped unexpectedly")
                     lifecycleMutex.withLock {
@@ -519,6 +521,9 @@ class OnyxTunnelService : VpnService() {
                     }
                     stopSelf()
                     break
+                }
+                if (!TunnelController.isUiVisible) {
+                    continue
                 }
                 val tunStats = try {
                     HevTunnelBridge.TProxyGetStats()

@@ -1,12 +1,10 @@
 package com.onyxdpi.app.ui
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,11 +21,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -36,14 +32,18 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.onyxdpi.app.i18n.LocalStrings
 import com.onyxdpi.app.ui.theme.OnyxColors
 import com.onyxdpi.app.util.DeviceBrand
 import com.onyxdpi.app.util.DeviceGuideHelper
@@ -55,13 +55,9 @@ fun DeviceGuidesScreen(
     onRefreshBatteryState: () -> Unit,
 ) {
     val context = LocalContext.current
-    val brand = remember { DeviceGuideHelper.detectBrand() }
-
-    fun copyCommand(text: String) {
-        val cm = context.getSystemService(ClipboardManager::class.java)
-        cm?.setPrimaryClip(ClipData.newPlainText("ADB Command", text))
-        Toast.makeText(context, "Komut panoya kopyalandı", Toast.LENGTH_SHORT).show()
-    }
+    val s = LocalStrings.current
+    val detectedBrand = remember { DeviceGuideHelper.detectBrand() }
+    var selectedBrand by remember { mutableStateOf(detectedBrand) }
 
     Column(
         modifier = Modifier
@@ -79,26 +75,27 @@ fun DeviceGuidesScreen(
             IconButton(onClick = onBack) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = "Geri",
+                    contentDescription = null,
                     tint = OnyxColors.TextPrimary
                 )
             }
             Spacer(modifier = Modifier.width(6.dp))
             Column {
                 Text(
-                    text = "Cihaz & VPN İkonu Rehberi",
+                    text = s.guideScreenTitle,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = OnyxColors.TextPrimary
                 )
+                val detectedText = when (detectedBrand) {
+                    DeviceBrand.SAMSUNG -> String.format(s.detectedBrandFormat, s.brandSamsung)
+                    DeviceBrand.XIAOMI -> String.format(s.detectedBrandFormat, s.brandXiaomi)
+                    DeviceBrand.OTHER -> s.selectBrandPrompt
+                }
                 Text(
-                    text = when (brand) {
-                        DeviceBrand.SAMSUNG -> "Algılanan cihaz: Samsung OneUI"
-                        DeviceBrand.XIAOMI -> "Algılanan cihaz: Xiaomi / Redmi / POCO"
-                        DeviceBrand.OTHER -> "Samsung & Xiaomi uyumlu ayarlar"
-                    },
+                    text = detectedText,
                     fontSize = 12.sp,
-                    color = OnyxColors.TextMuted
+                    color = if (detectedBrand == DeviceBrand.OTHER) OnyxColors.ConnectingAmber else OnyxColors.TextMuted
                 )
             }
         }
@@ -110,7 +107,47 @@ fun DeviceGuidesScreen(
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Card 1: Battery Optimization / Background Protection
+            // Automatic brand detection + manual fallback selector when unrecognized (or user wants to switch)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val options = listOf(
+                    DeviceBrand.SAMSUNG to s.brandSamsung,
+                    DeviceBrand.XIAOMI to s.brandXiaomi,
+                    DeviceBrand.OTHER to s.brandOther
+                )
+                options.forEach { (brand, label) ->
+                    val active = selectedBrand == brand
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { selectedBrand = brand },
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (active) OnyxColors.TextPrimary else OnyxColors.SurfaceCard,
+                        border = BorderStroke(
+                            1.dp,
+                            if (active) OnyxColors.TextPrimary else OnyxColors.BorderHairline
+                        )
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (active) OnyxColors.PureBlack else OnyxColors.TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Battery Optimization / Background Guard Card tailored to selected/detected brand
             Surface(
                 shape = RoundedCornerShape(18.dp),
                 color = OnyxColors.SurfaceCard,
@@ -137,11 +174,7 @@ fun DeviceGuidesScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = if (isBatteryUnrestricted) {
-                                "Pil Koruması Açık (Kısıtlama Yok)"
-                            } else {
-                                "Arka Plan Koruması (Samsung & Xiaomi)"
-                            },
+                            text = if (isBatteryUnrestricted) s.batteryOkTitle else s.batteryWarnTitle,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = OnyxColors.TextPrimary
@@ -149,7 +182,7 @@ fun DeviceGuidesScreen(
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "Samsung OneUI ve Xiaomi HyperOS/MIUI, ekran kapandığında arka plan servislerini kapatabilir. Kesintisiz Discord ve internet için OnyxDPI'yı 'Kısıtlanmamış' yap.",
+                        text = s.batteryBody,
                         fontSize = 13.sp,
                         lineHeight = 19.sp,
                         color = OnyxColors.TextSecondary
@@ -169,46 +202,70 @@ fun DeviceGuidesScreen(
                         )
                     ) {
                         Text(
-                            text = if (isBatteryUnrestricted) "Pil Ayarını Kontrol Et" else "Pil Optimizasyonunu Kapat",
+                            text = if (isBatteryUnrestricted) s.batteryBtnOk else s.batteryBtnFix,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
 
-                    Row(
+                    Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        shape = RoundedCornerShape(14.dp),
+                        color = OnyxColors.PureBlack,
+                        border = BorderStroke(1.dp, OnyxColors.BorderHairline)
                     ) {
-                        OutlinedButton(
-                            onClick = { DeviceGuideHelper.openXiaomiAutoStart(context) },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, OnyxColors.BorderStrong)
-                        ) {
+                        Column(modifier = Modifier.padding(14.dp)) {
                             Text(
-                                text = "Xiaomi AutoStart",
-                                fontSize = 12.sp,
+                                text = when (selectedBrand) {
+                                    DeviceBrand.SAMSUNG -> s.samsungStepsTitle
+                                    DeviceBrand.XIAOMI -> s.xiaomiStepsTitle
+                                    DeviceBrand.OTHER -> s.otherStepsTitle
+                                },
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.SemiBold,
                                 color = OnyxColors.TextPrimary
                             )
-                        }
-                        OutlinedButton(
-                            onClick = { DeviceGuideHelper.openSamsungBatterySettings(context) },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, OnyxColors.BorderStrong)
-                        ) {
+                            Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                text = "Samsung Pil",
-                                fontSize = 12.sp,
-                                color = OnyxColors.TextPrimary
+                                text = when (selectedBrand) {
+                                    DeviceBrand.SAMSUNG -> s.samsungStepsBody
+                                    DeviceBrand.XIAOMI -> s.xiaomiStepsBody
+                                    DeviceBrand.OTHER -> s.otherStepsBody
+                                },
+                                fontSize = 12.5.sp,
+                                lineHeight = 18.sp,
+                                color = OnyxColors.TextSecondary
                             )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            OutlinedButton(
+                                onClick = {
+                                    when (selectedBrand) {
+                                        DeviceBrand.SAMSUNG -> DeviceGuideHelper.openSamsungBatterySettings(context)
+                                        DeviceBrand.XIAOMI -> DeviceGuideHelper.openXiaomiAutoStart(context)
+                                        DeviceBrand.OTHER -> DeviceGuideHelper.openAppDetailsSettings(context)
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, OnyxColors.BorderStrong)
+                            ) {
+                                Text(
+                                    text = when (selectedBrand) {
+                                        DeviceBrand.SAMSUNG -> s.brandSamsung
+                                        DeviceBrand.XIAOMI -> "Xiaomi AutoStart"
+                                        DeviceBrand.OTHER -> s.brandOther
+                                    },
+                                    fontSize = 12.5.sp,
+                                    color = OnyxColors.TextPrimary
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            // Card 2: VPN Icon Hiding Guide
+            // Google Play Protect Open-Source Transparency Card
             Surface(
                 shape = RoundedCornerShape(18.dp),
                 color = OnyxColors.SurfaceCard,
@@ -217,148 +274,26 @@ fun DeviceGuidesScreen(
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            imageVector = Icons.Rounded.VisibilityOff,
+                            imageVector = Icons.Rounded.VerifiedUser,
                             contentDescription = null,
-                            tint = OnyxColors.TextPrimary,
+                            tint = OnyxColors.ActiveEmerald,
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Üst Çubuktaki VPN İkonunu Gizleme",
-                            fontSize = 15.sp,
+                            text = s.playProtectTitle,
+                            fontSize = 14.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = OnyxColors.TextPrimary
                         )
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "OnyxDPI dış bir VPN sunucusuna bağlanmaz; tüm trafik telefon içinde işlenir ve hız kaybı olmaz. Android güvenlik kuralı gereği root'suz yerel tünellerde sistem üst çubuğunda anahtar ikonu gösterir. Root olmadan gizlemek için:",
-                        fontSize = 13.sp,
+                        text = s.playProtectBody,
+                        fontSize = 12.5.sp,
                         lineHeight = 19.sp,
                         color = OnyxColors.TextSecondary
                     )
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    // Samsung Good Lock QuickStar block
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = OnyxColors.PureBlack,
-                        border = BorderStroke(
-                            1.dp,
-                            if (brand == DeviceBrand.SAMSUNG) {
-                                OnyxColors.ActiveEmerald.copy(alpha = 0.4f)
-                            } else {
-                                OnyxColors.BorderHairline
-                            }
-                        )
-                    ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Text(
-                                text = "1. Samsung (En Kolay · Kalıcı)",
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = OnyxColors.TextPrimary
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = "Galaxy Store'dan Good Lock → QuickStar modülünü kur → 'Visibility of Indicator Icons' → 'VPN' anahtarını kapat. Üst çubuktaki VPN ikonu tamamen kaybolur.",
-                                fontSize = 12.5.sp,
-                                lineHeight = 18.sp,
-                                color = OnyxColors.TextSecondary
-                            )
-                            Spacer(modifier = Modifier.height(10.dp))
-                            OutlinedButton(
-                                onClick = { DeviceGuideHelper.openGoodLockOrStore(context) },
-                                shape = RoundedCornerShape(10.dp),
-                                border = BorderStroke(1.dp, OnyxColors.BorderStrong)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                                    contentDescription = null,
-                                    tint = OnyxColors.TextPrimary,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "Good Lock'u Aç / İndir",
-                                    fontSize = 12.5.sp,
-                                    color = OnyxColors.TextPrimary
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    // Xiaomi / Universal ADB & Shizuku block
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = OnyxColors.PureBlack,
-                        border = BorderStroke(
-                            1.dp,
-                            if (brand == DeviceBrand.XIAOMI) {
-                                OnyxColors.ActiveEmerald.copy(alpha = 0.4f)
-                            } else {
-                                OnyxColors.BorderHairline
-                            }
-                        )
-                    ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Text(
-                                text = "2. Xiaomi & Tüm Android'ler (PC ADB / Shizuku)",
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = OnyxColors.TextPrimary
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = "USB Hata Ayıklama açıkken bilgisayardan veya Shizuku + SystemUI Tuner üzerinden tek seferlik şu komutu çalıştır:",
-                                fontSize = 12.5.sp,
-                                lineHeight = 18.sp,
-                                color = OnyxColors.TextSecondary
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-
-                            Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { copyCommand(DeviceGuideHelper.ADB_HIDE_VPN_ICON_CMD) },
-                                shape = RoundedCornerShape(10.dp),
-                                color = OnyxColors.SurfaceElevated,
-                                border = BorderStroke(1.dp, OnyxColors.BorderStrong)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        text = DeviceGuideHelper.ADB_HIDE_VPN_ICON_CMD,
-                                        fontFamily = FontFamily.Monospace,
-                                        fontSize = 11.5.sp,
-                                        color = OnyxColors.ActiveEmerald,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Icon(
-                                        imageVector = Icons.Rounded.ContentCopy,
-                                        contentDescription = "Kopyala",
-                                        tint = OnyxColors.TextSecondary,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = "Not: Bazı Xiaomi HyperOS sürümlerinde sistem arayüzü icon_blacklist ayarını yoksayabilir; bu durumda üst çubuktaki simge Android sisteminin standart göstergesi olarak kalır ancak bağlantı hızını etkilemez.",
-                                fontSize = 11.5.sp,
-                                lineHeight = 17.sp,
-                                color = OnyxColors.TextMuted
-                            )
-                        }
-                    }
                 }
             }
 

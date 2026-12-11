@@ -87,12 +87,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.onyxdpi.app.i18n.LocalStrings
 import com.onyxdpi.app.model.AppFilterMode
 import com.onyxdpi.app.model.OnyxSettings
 import com.onyxdpi.app.model.TunnelState
 import com.onyxdpi.app.model.TunnelStatus
 import com.onyxdpi.app.model.WebsiteFilterMode
+import com.onyxdpi.app.service.TunnelController
 import com.onyxdpi.app.ui.components.OnyxPrismMark
 import com.onyxdpi.app.ui.theme.OnyxColors
 import com.onyxdpi.app.util.ActiveNetworkType
@@ -119,14 +121,16 @@ fun MainScreen(
     val isConnected = tunnelState.status == TunnelStatus.CONNECTED
     val isConnecting = tunnelState.status == TunnelStatus.CONNECTING
 
+    val isUiVisible by TunnelController.uiVisibleFlow.collectAsStateWithLifecycle()
     var elapsedMs by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(isConnected, tunnelState.stats.connectedSinceEpochMs) {
-        if (isConnected && tunnelState.stats.connectedSinceEpochMs > 0L) {
+    LaunchedEffect(isConnected, isUiVisible, tunnelState.stats.connectedSinceEpochMs) {
+        // Only tick the 1s clock while the screen is actually visible (zero background wakeups!)
+        if (isConnected && isUiVisible && tunnelState.stats.connectedSinceEpochMs > 0L) {
             while (true) {
                 elapsedMs = (System.currentTimeMillis() - tunnelState.stats.connectedSinceEpochMs).coerceAtLeast(0L)
                 delay(1000L)
             }
-        } else {
+        } else if (!isConnected) {
             elapsedMs = 0L
         }
     }

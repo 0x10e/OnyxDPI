@@ -97,6 +97,7 @@ import com.onyxdpi.app.update.GitHubUpdateChecker
 import com.onyxdpi.app.update.SelfUpdateOutcome
 import com.onyxdpi.app.update.SelfUpdateReceiver
 import com.onyxdpi.app.update.UpdateCheckResult
+import com.onyxdpi.app.update.UpdateSchedulePolicy
 import com.onyxdpi.app.util.ActiveNetworkType
 import com.onyxdpi.app.util.DeviceGuideHelper
 import com.onyxdpi.app.util.NetworkMonitor
@@ -383,6 +384,9 @@ class MainActivity : ComponentActivity() {
                             updateCheckResult = UpdateCheckResult.Checking
                             val res = GitHubUpdateChecker.checkForUpdates()
                             updateCheckResult = res
+                            if (res is UpdateCheckResult.UpdateAvailable || res is UpdateCheckResult.UpToDate) {
+                                settingsRepo.setLastUpdateCheckEpochMs(System.currentTimeMillis())
+                            }
                             if (res is UpdateCheckResult.UpdateAvailable && showPromptIfNew) {
                                 updateDialogRelease = res.latest
                                 OnyxNotificationManager.showUpdateNotification(
@@ -439,7 +443,14 @@ class MainActivity : ComponentActivity() {
                             OnyxNotificationManager.showStandbyNotification(this@MainActivity)
                         }
                         GitHubUpdateChecker.cleanCachedUpdates(this@MainActivity)
-                        runUpdateCheck(showPromptIfNew = true)
+                        // Zero background wakeups: check only on user launch, at most once per daily 12:00 window
+                        if (UpdateSchedulePolicy.shouldAutoCheckOnLaunch(
+                                autoCheckEnabled = snap.autoCheckUpdates,
+                                lastCheckEpochMs = snap.lastUpdateCheckEpochMs
+                            )
+                        ) {
+                            runUpdateCheck(showPromptIfNew = true)
+                        }
                     }
 
                     BackHandler(enabled = showGuides || activeTab != OnyxTab.HOME) {
@@ -730,7 +741,10 @@ class MainActivity : ComponentActivity() {
                                                 onToggleAutoBoot = { enabled ->
                                                     scope.launch { settingsRepo.setAutoStartOnBoot(enabled) }
                                                 },
-                                                onToggleNotification = ::handleToggleNotification
+                                                onToggleNotification = ::handleToggleNotification,
+                                                onToggleAutoCheckUpdates = { enabled ->
+                                                    scope.launch { settingsRepo.setAutoCheckUpdates(enabled) }
+                                                }
                                             )
                                         }
                                     }

@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -35,6 +36,8 @@ class SettingsRepository(private val context: Context) {
         val WEBSITE_FILTER_MODE = stringPreferencesKey("website_filter_mode")
         val CUSTOM_WEBSITES = stringSetPreferencesKey("custom_websites")
         val STARTUP_PERMS_DISMISSED = booleanPreferencesKey("startup_perms_dismissed")
+        val AUTO_CHECK_UPDATES = booleanPreferencesKey("auto_check_updates")
+        val LAST_UPDATE_CHECK_MS = longPreferencesKey("last_update_check_ms")
         val LANGUAGE_CODE = stringPreferencesKey("language_code")
         val THEME_MODE = stringPreferencesKey("theme_mode")
     }
@@ -52,6 +55,8 @@ class SettingsRepository(private val context: Context) {
             websiteFilterMode = WebsiteFilterMode.fromId(prefs[Keys.WEBSITE_FILTER_MODE]),
             customWebsites = prefs[Keys.CUSTOM_WEBSITES] ?: emptySet(),
             startupPermissionsDismissed = prefs[Keys.STARTUP_PERMS_DISMISSED] ?: false,
+            autoCheckUpdates = prefs[Keys.AUTO_CHECK_UPDATES] ?: true,
+            lastUpdateCheckEpochMs = prefs[Keys.LAST_UPDATE_CHECK_MS] ?: 0L,
             language = AppLanguage.fromCode(prefs[Keys.LANGUAGE_CODE]),
             themeMode = AppThemeMode.fromId(prefs[Keys.THEME_MODE]),
         )
@@ -93,6 +98,14 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setStartupPermissionsDismissed(dismissed: Boolean) {
         context.onyxDataStore.edit { it[Keys.STARTUP_PERMS_DISMISSED] = dismissed }
+    }
+
+    suspend fun setAutoCheckUpdates(enabled: Boolean) {
+        context.onyxDataStore.edit { it[Keys.AUTO_CHECK_UPDATES] = enabled }
+    }
+
+    suspend fun setLastUpdateCheckEpochMs(epochMs: Long) {
+        context.onyxDataStore.edit { it[Keys.LAST_UPDATE_CHECK_MS] = epochMs }
     }
 
     suspend fun setLanguage(language: AppLanguage) {

@@ -68,6 +68,7 @@ fun SettingsScreen(
     onToggleBlockQuic: (Boolean) -> Unit,
     onToggleAutoBoot: (Boolean) -> Unit,
     onToggleNotification: (Boolean) -> Unit,
+    onToggleAutoCheckUpdates: (Boolean) -> Unit,
 ) {
     val s = LocalStrings.current
     var customArgsDraft by remember(settings.customArgs) { mutableStateOf(settings.customArgs) }
@@ -353,6 +354,13 @@ fun SettingsScreen(
                         subtitle = s.bootSwitchSub,
                         checked = settings.autoStartOnBoot,
                         onCheckedChange = onToggleAutoBoot
+                    )
+                    HorizontalDivider(color = OnyxColors.BorderHairline, thickness = 1.dp)
+                    SettingsSwitchRow(
+                        title = "Açılışta Güncelleme Kontrolü",
+                        subtitle = "Arka planda çalışmaz; açılışta günde en fazla 1 kez (12:00 sonrası) kontrol eder",
+                        checked = settings.autoCheckUpdates,
+                        onCheckedChange = onToggleAutoCheckUpdates
                     )
                 }
             }

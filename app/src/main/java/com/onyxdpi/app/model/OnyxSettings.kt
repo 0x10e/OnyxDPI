@@ -12,6 +12,8 @@ data class OnyxSettings(
     val websiteFilterMode: WebsiteFilterMode = WebsiteFilterMode.ALL_SITES,
     val customWebsites: Set<String> = emptySet(),
     val startupPermissionsDismissed: Boolean = false,
+    val autoCheckUpdates: Boolean = true,
+    val lastUpdateCheckEpochMs: Long = 0L,
     val language: AppLanguage = AppLanguage.SYSTEM,
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
 ) {

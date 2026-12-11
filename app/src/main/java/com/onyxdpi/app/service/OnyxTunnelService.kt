@@ -29,6 +29,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -591,9 +592,10 @@ class OnyxTunnelService : VpnService() {
         statsJob?.cancel()
         statsJob = serviceScope.launch {
             while (isActive) {
-                // Poll every 1.5s only while UI is on screen; sleep 15s in background to save CPU & battery
-                val pollDelayMs = if (TunnelController.isUiVisible) 1500L else 15_000L
-                delay(pollDelayMs)
+                // Zero-wakeup deep sleep while UI is hidden / screen is off (0% background CPU!)
+                if (!TunnelController.isUiVisible) {
+                    TunnelController.uiVisibleFlow.first { it }
+                }
                 if (!ByeDpiBridge.nativeIsRunning() || !HevTunnelBridge.TProxyIsRunning()) {
                     Log.w(TAG, "Native engine stopped unexpectedly")
                     lifecycleMutex.withLock {
@@ -601,9 +603,6 @@ class OnyxTunnelService : VpnService() {
                     }
                     stopSelf()
                     break
-                }
-                if (!TunnelController.isUiVisible) {
-                    continue
                 }
                 val tunStats = try {
                     HevTunnelBridge.TProxyGetStats()
@@ -633,6 +632,7 @@ class OnyxTunnelService : VpnService() {
                         )
                     )
                 }
+                delay(1500L)
             }
         }
     }

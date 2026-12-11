@@ -2,6 +2,9 @@
 
 ## 2026-12-11
 
+- **v1.0.12 Sıfır Arka Plan Uyanması (Ultra Pil Koruması) & Günde 1 Kez (12:00) Güncelleme Kontrolü**:
+  - **Sıfır arka plan güncelleme kontrolü**: Uygulama kapalıyken veya ekran kapalıyken hiçbir zaman güncelleme kontrolü yapmaz (`WorkManager` / `AlarmManager` / arka plan servisi yok). Yalnızca kullanıcı uygulamayı açtığında, günlük **12:00** penceresi başına en fazla 1 kez kontrol eder; Ayarlar'dan tamamen kapatılıp yalnızca manuel kontrole alınabilir.
+  - **Ekran kapalıyken %0 CPU uyanması**: `OnyxTunnelService` istatistik döngüsündeki 15 saniyelik arka plan uyanması kaldırılıp tamamen olaya dayalı `uiVisibleFlow` beklemeye geçirildi; `MainScreen`'deki 1 saniyelik süre sayacı da uygulama arka plana alındığında tamamen durur.
 - **v1.0.11 Web Sitesi Ekleme, Wi-Fi Hotspot Koruması & Web Sitesi Kararlılık Düzeltmeleri**:
   - **Web Siteleri Ekleme**: `Uygulama` sekmesine **Uygulamalar | Web Siteleri** seçicisi eklendi. Kullanıcılar alan adı (`discord.com`, `roblox.com`, `wattpad.com`, `turkiye.gov.tr` vb.) ekleyip **Sadece Ekli** veya **Hariç Tut** modunda yerel ByeDPI `-H` kuralıyla yönetebilir; hızlı ekleme çipleri eklendi.
   - **Wi-Fi Hotspot & Yerel Ağ Düzeltmesi**: Tünel `198.18.0.1/30` (RFC 2544) aralığına taşındı, `allowBypass()` etkinleştirildi ve tüm Hotspot/LAN alt ağları (`192.168.0.0/16`, `172.16.0.0/12`, `10.0.0.0/8`, `169.254.0.0/16`, multicast) ile Android tethering/hotspot sistem paketleri tünel dışında bırakıldı; diğer cihazlar hotspot'a sorunsuz bağlanır.

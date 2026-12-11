@@ -107,41 +107,97 @@ fun DeviceGuidesScreen(
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Automatic brand detection + manual fallback selector when unrecognized (or user wants to switch)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                val options = listOf(
-                    DeviceBrand.SAMSUNG to s.brandSamsung,
-                    DeviceBrand.XIAOMI to s.brandXiaomi,
-                    DeviceBrand.OTHER to s.brandOther
-                )
-                options.forEach { (brand, label) ->
-                    val active = selectedBrand == brand
-                    Surface(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clickable { selectedBrand = brand },
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (active) OnyxColors.TextPrimary else OnyxColors.SurfaceCard,
-                        border = BorderStroke(
-                            1.dp,
-                            if (active) OnyxColors.TextPrimary else OnyxColors.BorderHairline
+            // If brand was NOT automatically detected, prominently offer the 2-brand quick selector
+            if (detectedBrand == DeviceBrand.OTHER) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = OnyxColors.SurfaceCard,
+                    border = BorderStroke(1.dp, OnyxColors.ConnectingAmber.copy(alpha = 0.45f))
+                ) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Text(
+                            text = s.selectBrandPrompt,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = OnyxColors.TextPrimary
                         )
-                    ) {
-                        Box(
-                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp),
-                            contentAlignment = Alignment.Center
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text(
-                                text = label,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (active) OnyxColors.PureBlack else OnyxColors.TextSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                            listOf(
+                                DeviceBrand.SAMSUNG to s.brandSamsung,
+                                DeviceBrand.XIAOMI to s.brandXiaomi
+                            ).forEach { (brand, label) ->
+                                val active = selectedBrand == brand
+                                Surface(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable { selectedBrand = brand },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (active) OnyxColors.ActiveEmerald else OnyxColors.SurfaceElevated,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (active) OnyxColors.ActiveEmerald else OnyxColors.BorderStrong
+                                    )
+                                ) {
+                                    Box(
+                                        modifier = Modifier.padding(vertical = 11.dp, horizontal = 8.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (active) OnyxColors.OnAccent else OnyxColors.TextPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                // Brand was automatically detected; keep compact switcher in case user wants to inspect another ROM
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val options = listOf(
+                        DeviceBrand.SAMSUNG to s.brandSamsung,
+                        DeviceBrand.XIAOMI to s.brandXiaomi,
+                        DeviceBrand.OTHER to s.brandOther
+                    )
+                    options.forEach { (brand, label) ->
+                        val active = selectedBrand == brand
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable { selectedBrand = brand },
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (active) OnyxColors.TextPrimary else OnyxColors.SurfaceCard,
+                            border = BorderStroke(
+                                1.dp,
+                                if (active) OnyxColors.TextPrimary else OnyxColors.BorderHairline
                             )
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (active) OnyxColors.PureBlack else OnyxColors.TextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }

@@ -36,20 +36,18 @@ object DeviceGuideHelper {
         return pm.isIgnoringBatteryOptimizations(context.packageName)
     }
 
-    @SuppressLint("BatteryLife")
     fun openIgnoreBatteryOptimizations(context: Context) {
-        val direct = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+        // Open standard Android App Details / Battery settings without declaring restricted REQUEST_IGNORE_BATTERY_OPTIMIZATIONS
+        val appDetails = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
             data = Uri.parse("package:${context.packageName}")
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        if (tryStartActivity(context, direct)) return
+        if (tryStartActivity(context, appDetails)) return
 
-        val fallback = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
+        val batteryList = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        if (tryStartActivity(context, fallback)) return
-
-        openAppDetailsSettings(context)
+        tryStartActivity(context, batteryList)
     }
 
     fun openXiaomiAutoStart(context: Context) {

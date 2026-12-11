@@ -2,6 +2,10 @@
 
 ## 2026-12-11
 
+- **v1.0.4 Play Protect İzin Temizliği & Akıllı Marka Seçici**:
+  - Google Play Protect'in yanlış "zararlı/dropper" uyarısı vermesine yol açan `REQUEST_INSTALL_PACKAGES` ve kısıtlı `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` izinleri manifestten tamamen kaldırıldı; `usesCleartextTraffic="false"` etkinleştirildi.
+  - Güncelleme indirimi sistem tarayıcısı/indirme yöneticisi üzerinden doğrudan GitHub Release APK bağlantısıyla güvenli şekilde açılır hale getirildi.
+  - Samsung ve Xiaomi otomatik tespit edilemeyen cihazlarda belirgin **2 seçenekli (Samsung OneUI / Xiaomi HyperOS)** hızlı marka seçici kartı eklendi.
 - **v1.0.3 İlk Kurulum İzin Akışı İyileştirmesi**:
   - `ON_RESUME` yaşam döngüsü gözlemcisi ile ayarlardan dönüldüğünde izin durumları anında yenilenir; tüm gerekli izinler (Yerel Tünel, Pil Koruması ve Android 13+ Bildirim) onaylandığında kalıcı olarak kaydedilir ve bir daha sorulmaz.
   - Android 8–12 cihazlarda bildirim izninin kurulum penceresini kilitlemesi engellendi.

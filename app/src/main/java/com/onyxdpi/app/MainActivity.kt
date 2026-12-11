@@ -4,12 +4,9 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
-import android.net.Uri
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
-import android.provider.Settings
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -213,28 +210,17 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    val batteryPermLauncher = rememberLauncherForActivityResult(
-                        contract = ActivityResultContracts.StartActivityForResult()
-                    ) {
-                        refreshPermissionStates()
-                        runningPermSequence = false
-                    }
-
                     fun launchBatteryPermissionRequest() {
                         if (DeviceGuideHelper.isIgnoringBatteryOptimizations(this)) {
                             refreshPermissionStates()
                             return
                         }
-                        try {
-                            @Suppress("BatteryLife")
-                            val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                                data = Uri.parse("package:$packageName")
-                            }
-                            batteryPermLauncher.launch(intent)
-                        } catch (_: Exception) {
-                            DeviceGuideHelper.openIgnoreBatteryOptimizations(this)
-                            runningPermSequence = false
+                        when (DeviceGuideHelper.detectBrand()) {
+                            com.onyxdpi.app.util.DeviceBrand.XIAOMI -> DeviceGuideHelper.openXiaomiAutoStart(this)
+                            com.onyxdpi.app.util.DeviceBrand.SAMSUNG -> DeviceGuideHelper.openSamsungBatterySettings(this)
+                            com.onyxdpi.app.util.DeviceBrand.OTHER -> DeviceGuideHelper.openIgnoreBatteryOptimizations(this)
                         }
+                        runningPermSequence = false
                     }
 
                     val vpnConsentLauncher = rememberLauncherForActivityResult(
@@ -361,23 +347,10 @@ class MainActivity : ComponentActivity() {
                     }
 
                     fun downloadAndInstall(release: GitHubReleaseInfo) {
-                        scope.launch {
-                            val downloadedFile = GitHubUpdateChecker.downloadApk(
-                                context = this@MainActivity,
-                                release = release,
-                                onProgress = { state -> apkDownloadState = state }
-                            )
-                            if (downloadedFile != null) {
-                                val launched = GitHubUpdateChecker.launchApkInstaller(this@MainActivity, downloadedFile)
-                                if (!launched) {
-                                    Toast.makeText(
-                                        this@MainActivity,
-                                        "Kurulum için izin gerekli",
-                                        Toast.LENGTH_LONG
-                                    ).show()
-                                }
-                            }
-                        }
+                        // Open direct GitHub Release APK link in system browser/download manager
+                        // Avoids REQUEST_INSTALL_PACKAGES Play Protect heuristic warning
+                        val targetUrl = release.apkDownloadUrl ?: release.htmlUrl
+                        GitHubUpdateChecker.openReleasesInBrowser(this@MainActivity, targetUrl)
                     }
 
                     fun runAutoSetup() {

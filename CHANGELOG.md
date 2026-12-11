@@ -2,6 +2,10 @@
 
 ## 2026-12-11
 
+- Uygulama seçiciye yüklü uygulamaların gerçek simgelerini (AdaptiveIcon dahil) önbellekli ve akıcı çekme özelliği eklendi.
+- GitHub Releases tabanlı otomatik güncelleme denetleyicisi (`GitHubUpdateChecker`, `SemVerComparator`), uygulama açılışında yeni sürüm uyarısı + güncelleme bildirimi, uygulama içi ilerleme çubuklu APK indirme/kurulum (`FileProvider`) ve özel **Güncelleme** sekmesi eklendi.
+- 4 sekmeli mobil uyumlu alt gezinme çubuğu (`Bağlantı`, `Uygulamalar`, `Güncelleme`, `Ayarlar`), canlı ağ türü göstergesi (`Wi-Fi` / `Mobil Veri`), ağ geçişlerinde otomatik tünel aktarımı (`NetworkCallback`) ve tek dokunuşla otomatik kurulum eklendi.
+- Sürüm `v1.0.0` için imzalı ve R8 ile küçültülmüş evrensel release APK (`2.51 MB`) derlendi.
 - Proje tanıtımı için animasyonlu demo GIF (`assets/onyxdpi-demo.gif`) ve 3 ekranlı vitrin görseli (`assets/onyxdpi-screens.png`) eklendi.
 - Teknik mimari diyagramı, Türkiye ISS profil tablosu, Samsung/Xiaomi rehberi ve derleme adımlarını içeren kapsamlı Türkçe `README.md` hazırlandı.
 - **OnyxDPI** Android projesi oluşturuldu (Kotlin + Jetpack Compose + Android NDK).

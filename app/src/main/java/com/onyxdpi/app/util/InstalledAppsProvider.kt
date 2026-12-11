@@ -3,8 +3,14 @@ package com.onyxdpi.app.util
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.Drawable
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
 
 data class InstalledAppItem(
     val packageName: String,
@@ -13,6 +19,9 @@ data class InstalledAppItem(
 )
 
 object InstalledAppsProvider {
+
+    private const val ICON_SIZE_PX = 96
+    private val iconCache = ConcurrentHashMap<String, ImageBitmap>()
 
     val DISCORD_AND_BROWSER_PACKAGES = setOf(
         "com.discord",
@@ -52,5 +61,31 @@ object InstalledAppsProvider {
                     .thenBy { it.label.lowercase() }
             )
             .toList()
+    }
+
+    suspend fun loadAppIcon(context: Context, packageName: String): ImageBitmap? {
+        iconCache[packageName]?.let { return it }
+        return withContext(Dispatchers.IO) {
+            try {
+                val drawable = context.packageManager.getApplicationIcon(packageName)
+                val bitmap = drawableToBitmap(drawable, ICON_SIZE_PX)
+                val imageBitmap = bitmap.asImageBitmap()
+                if (iconCache.size > 300) {
+                    iconCache.clear()
+                }
+                iconCache[packageName] = imageBitmap
+                imageBitmap
+            } catch (_: Exception) {
+                null
+            }
+        }
+    }
+
+    private fun drawableToBitmap(drawable: Drawable, sizePx: Int): Bitmap {
+        val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        drawable.setBounds(0, 0, canvas.width, canvas.height)
+        drawable.draw(canvas)
+        return bitmap
     }
 }

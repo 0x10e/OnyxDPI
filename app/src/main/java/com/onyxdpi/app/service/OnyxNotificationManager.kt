@@ -23,12 +23,14 @@ import com.onyxdpi.app.model.TurkeyIspProfile
 object OnyxNotificationManager {
 
     const val CHANNEL_ID = "onyxdpi_control_channel"
+    const val UPDATE_CHANNEL_ID = "onyxdpi_updates_channel"
     const val NOTIFICATION_ID = 1001
+    const val UPDATE_NOTIFICATION_ID = 1002
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
-            val channel = NotificationChannel(
+            val controlChannel = NotificationChannel(
                 CHANNEL_ID,
                 "OnyxDPI Kontrol Bildirimi",
                 NotificationManager.IMPORTANCE_LOW
@@ -39,7 +41,15 @@ object OnyxNotificationManager {
                 enableVibration(false)
                 setSound(null, null)
             }
-            manager.createNotificationChannel(channel)
+            val updateChannel = NotificationChannel(
+                UPDATE_CHANNEL_ID,
+                "OnyxDPI Sürüm Güncellemeleri",
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = "GitHub üzerinde yeni bir OnyxDPI sürümü yayınlandığında bildirir."
+            }
+            manager.createNotificationChannel(controlChannel)
+            manager.createNotificationChannel(updateChannel)
         }
     }
 
@@ -138,6 +148,35 @@ object OnyxNotificationManager {
 
         try {
             NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
+        } catch (_: SecurityException) {
+        }
+    }
+
+    fun showUpdateNotification(context: Context, versionTag: String) {
+        if (!hasNotificationPermission(context)) return
+        ensureChannel(context)
+
+        val openUpdatesIntent = PendingIntent.getActivity(
+            context,
+            35,
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra(MainActivity.EXTRA_OPEN_UPDATES, true)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notification = NotificationCompat.Builder(context, UPDATE_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_onyx_shield)
+            .setContentTitle("Yeni OnyxDPI Sürümü Mevcut ($versionTag)")
+            .setContentText("Son sürümü indirmek ve kurmak için dokun.")
+            .setContentIntent(openUpdatesIntent)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .build()
+
+        try {
+            NotificationManagerCompat.from(context).notify(UPDATE_NOTIFICATION_ID, notification)
         } catch (_: SecurityException) {
         }
     }

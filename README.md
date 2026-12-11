@@ -7,10 +7,15 @@
 Türkiye'deki erişim engellerini (Discord, web siteleri vb.) dış bir VPN sunucusuna bağlanmadan, hız kaybı ve ping artışı olmadan doğrudan cihaz içinde aşmak için geliştirildi.
 
 ![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-10B981?style=flat-square&logo=android&logoColor=white)
+![Release](https://img.shields.io/github/v/release/0x10e/OnyxDPI?style=flat-square&color=10B981&label=Son%20S%C3%BCr%C3%BCm)
 ![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-18181B?style=flat-square&logo=kotlin&logoColor=white)
 ![Native](https://img.shields.io/badge/NDK-ByeDPI%20%2B%20lwIP-18181B?style=flat-square&logo=c&logoColor=white)
 ![ABI](https://img.shields.io/badge/ABI-arm64--v8a%20%7C%20armeabi--v7a%20%7C%20x86__64-18181B?style=flat-square)
 ![Root](https://img.shields.io/badge/Root-Gerektirmez-10B981?style=flat-square)
+
+<br />
+
+**[Son Sürüm APK'yı İndir (GitHub Releases)](https://github.com/0x10e/OnyxDPI/releases/latest)**
 
 <br />
 
@@ -45,15 +50,18 @@ Uygulama, Android'in yerel `VpnService` (TUN) arayüzünü yalnızca paketleri c
 
 ## Öne Çıkan Özellikler
 
-- **Minimalist Saf Siyah (OLED) Arayüz**: Tam `#000000` zemin, büyük Başlat/Durdur düğmesi, canlı indirme/yükleme/DoH/QUIC sayaçları.
+- **Minimalist Saf Siyah (OLED) ve Tam Mobil Uyumlu Arayüz**: Tam `#000000` zemin, küçük ve büyük tüm telefon ekranlarına otomatik uyarlanan Başlat/Durdur düğmesi, canlı ağ göstergesi (`Wi-Fi` / `Mobil Veri`), canlı indirme/yükleme/DoH/QUIC sayaçları ve tek elle kolay kullanım için 4 sekmeli alt gezinme çubuğu.
+- **GitHub Üzerinden Otomatik Güncelleme & Güncellemeler Sekmesi**:
+  - Uygulama her açıldığında GitHub Releases üzerinden yeni sürüm kontrolü yapar; yeni sürüm varsa hem uygulama içi uyarı penceresiyle hem de Android bildirimiyle **"Son sürümü indirin"** uyarısı verir.
+  - Özel **Güncelleme** sekmesinden manuel kontrol yapabilir, sürüm notlarını görebilir ve yeni APK'yı uygulama içinden indirip doğrudan kurabilirsin.
 - **Esnek Bildirim & Hızlı Ayarlar Kontrolü**:
   - Ana ekrandaki **Bildirim Göster** anahtarıyla bildirimi tek dokunuşla açıp kapatabilirsin.
   - Bildirim açıkken bildirim çubuğundan uygulamaya girmeden **Başlat / Kapat** yapabilirsin.
   - Bildirim kapalıyken bile üst çekmecedeki **Hızlı Ayarlar (Quick Settings) kutucuğu** üzerinden tek dokunuşla açıp kapatabilirsin.
-- **Türkiye ISS Hazır Profilleri**: Türk Telekom, Superonline, Turkcell, Vodafone, TurkNet ve Kablonet için test edilmiş kademeli `ByeDPI` profilleri + özel komut satırı editörü.
+- **Türkiye ISS Hazır Profilleri & Tek Dokunuşla Otomatik Ayar**: Türk Telekom, Superonline, Turkcell, Vodafone, TurkNet ve Kablonet için test edilmiş kademeli `ByeDPI` profilleri, Wi-Fi ↔ 4.5G/5G geçişlerinde kesintisiz ağ aktarımı ve tek tıkla otomatik kurulum.
 - **Dahili Şifreli DNS (DoH) + Acil Yedek**: Cloudflare (`1.1.1.1`), AdGuard (`94.140.14.14`), Google (`8.8.8.8`), Quad9 (`9.9.9.9`) IP-SAN uç noktaları, bellek içi TTL önbelleği ve `77.88.88.8:1253` alternatif port yedeği.
 - **QUIC (UDP/443) Engelleme**: Tarayıcıların ve Discord'un HTTP/3 (QUIC) üzerinden TCP DPI aşımını atlamasını önler.
-- **Uygulama Seçici**: *Tüm Uygulamalar*, *Sadece Seçililer* (tek tık **Discord ve Tarayıcılar** şablonu) veya *Seçilileri Hariç Tut* (bankacılık/oyunlar etkilenmeden).
+- **Gerçek İkonlu Uygulama Seçici**: Yüklü tüm uygulamaların gerçek simgelerini çeker; *Tüm Uygulamalar*, *Sadece Seçililer* (tek tık **Discord ve Tarayıcılar** şablonu) veya *Seçilileri Hariç Tut* (bankacılık/oyunlar etkilenmeden) modlarını destekler.
 - **Samsung & Xiaomi Arka Plan Koruması**: Pil kısıtlamasını kaldırma, Xiaomi AutoStart kısayolu, açılışta otomatik başlatma ve VPN ikonu gizleme rehberi.
 
 ---
@@ -183,8 +191,9 @@ OnyxDPI/
 │       │       ├── model/           # Türkiye ISS profilleri, DoH sağlayıcıları, durum modelleri
 │       │       ├── nativeengine/    # JNI arayüzleri (ByeDpiBridge, HevTunnelBridge)
 │       │       ├── service/         # OnyxTunnelService, NotificationManager, QuickTile, BootReceiver
-│       │       ├── ui/              # Saf siyah OLED Compose ekranları ve tema
-│       │       └── util/            # Cihaz rehberi kısayolları, uygulama listesi, CLI ayrıştırıcı
+│       │       ├── ui/              # Saf siyah OLED Compose ekranları (Bağlantı, Uygulamalar, Güncelleme, Ayarlar, Rehber)
+│       │       ├── update/          # GitHub Releases kontrol, SemVer karşılaştırıcı ve APK indirici/kurucu
+│       │       └── util/            # Gerçek uygulama ikonları, ağ izleyici, cihaz rehberi, CLI ayrıştırıcı
 │       └── test/                    # JUnit birim testleri (DNS, CLI, profil ve DoH doğrulamaları)
 ├── CHANGELOG.md
 └── README.md

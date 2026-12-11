@@ -2,6 +2,10 @@ package com.onyxdpi.app.service
 
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
@@ -45,6 +49,7 @@ class OnyxTunnelService : VpnService() {
     private var tunInterface: ParcelFileDescriptor? = null
     private var dohProxy: LocalDohProxy? = null
     private var statsJob: Job? = null
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var connectedSinceMs: Long = 0L
     private var activeSettings: OnyxSettings = OnyxSettings()
     private var isInForeground = false
@@ -140,6 +145,7 @@ class OnyxTunnelService : VpnService() {
     }
 
     override fun onDestroy() {
+        unregisterNetworkWatcher()
         statsJob?.cancel()
         try {
             HevTunnelBridge.TProxyStopService()
@@ -211,6 +217,7 @@ class OnyxTunnelService : VpnService() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP_MR1) {
                 setUnderlyingNetworks(null)
             }
+            registerNetworkWatcher()
 
             // 5. Write hev-socks5-tunnel YAML config and start lwIP userspace bridge
             val configFile = writeHevConfig(socksPort)
@@ -262,6 +269,7 @@ class OnyxTunnelService : VpnService() {
     }
 
     private fun stopEngineLocked(showStandbyIfEnabled: Boolean) {
+        unregisterNetworkWatcher()
         statsJob?.cancel()
         statsJob = null
 
@@ -442,6 +450,49 @@ class OnyxTunnelService : VpnService() {
             ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
         } catch (_: Exception) {
             10808
+        }
+    }
+
+    private fun registerNetworkWatcher() {
+        unregisterNetworkWatcher()
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return
+        val request = NetworkRequest.Builder()
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+            .build()
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP_MR1) {
+                    try {
+                        setUnderlyingNetworks(arrayOf(network))
+                    } catch (_: Exception) {
+                        setUnderlyingNetworks(null)
+                    }
+                }
+            }
+
+            override fun onLost(network: Network) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP_MR1) {
+                    try {
+                        setUnderlyingNetworks(null)
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+        }
+        try {
+            cm.registerNetworkCallback(request, cb)
+            networkCallback = cb
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun unregisterNetworkWatcher() {
+        val cb = networkCallback ?: return
+        networkCallback = null
+        try {
+            getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(cb)
+        } catch (_: Exception) {
         }
     }
 

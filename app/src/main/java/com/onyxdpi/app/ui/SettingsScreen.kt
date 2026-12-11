@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -19,12 +19,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -52,7 +50,6 @@ import com.onyxdpi.app.ui.theme.OnyxColors
 fun SettingsScreen(
     settings: OnyxSettings,
     isTunnelRunning: Boolean,
-    onBack: () -> Unit,
     onSelectProfile: (TurkeyIspProfile) -> Unit,
     onSaveCustomArgs: (String) -> Unit,
     onSelectDoh: (DohProvider) -> Unit,
@@ -67,38 +64,29 @@ fun SettingsScreen(
             .fillMaxSize()
             .background(OnyxColors.PureBlack)
             .statusBarsPadding()
-            .navigationBarsPadding()
+            .imePadding()
     ) {
         // Header
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(horizontal = 20.dp, vertical = 14.dp)
         ) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = "Geri",
-                    tint = OnyxColors.TextPrimary
-                )
-            }
-            Spacer(modifier = Modifier.width(6.dp))
-            Column {
-                Text(
-                    text = "Ayarlar",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = OnyxColors.TextPrimary
-                )
-                if (isTunnelRunning) {
-                    Text(
-                        text = "Değişiklikler aktif tünele otomatik uygulanır",
-                        fontSize = 11.5.sp,
-                        color = OnyxColors.ActiveEmerald
-                    )
-                }
-            }
+            Text(
+                text = "Ayarlar",
+                fontSize = 20.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = OnyxColors.TextPrimary
+            )
+            Text(
+                text = if (isTunnelRunning) {
+                    "Değişiklikler aktif tünele otomatik uygulanır"
+                } else {
+                    "Türkiye ISS profilleri, şifreli DNS ve sistem seçenekleri"
+                },
+                fontSize = 12.sp,
+                color = if (isTunnelRunning) OnyxColors.ActiveEmerald else OnyxColors.TextMuted
+            )
         }
 
         Column(

@@ -1,6 +1,7 @@
 package com.onyxdpi.app.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -11,7 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -20,7 +21,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Checkbox
@@ -28,7 +28,6 @@ import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -37,10 +36,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,7 +58,6 @@ import com.onyxdpi.app.util.InstalledAppsProvider
 @Composable
 fun AppSelectorScreen(
     settings: OnyxSettings,
-    onBack: () -> Unit,
     onChangeFilterMode: (AppFilterMode) -> Unit,
     onTogglePackage: (String) -> Unit,
     onApplyDiscordPreset: (Set<String>) -> Unit,
@@ -83,42 +85,31 @@ fun AppSelectorScreen(
             .fillMaxSize()
             .background(OnyxColors.PureBlack)
             .statusBarsPadding()
-            .navigationBarsPadding()
+            .imePadding()
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(horizontal = 20.dp, vertical = 14.dp)
         ) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = "Geri",
-                    tint = OnyxColors.TextPrimary
-                )
-            }
-            Spacer(modifier = Modifier.width(6.dp))
-            Column {
-                Text(
-                    text = "Uygulama Seçici",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = OnyxColors.TextPrimary
-                )
-                Text(
-                    text = settings.appFilterMode.description,
-                    fontSize = 12.sp,
-                    color = OnyxColors.TextMuted
-                )
-            }
+            Text(
+                text = "Uygulama Seçici",
+                fontSize = 20.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = OnyxColors.TextPrimary
+            )
+            Text(
+                text = settings.appFilterMode.description,
+                fontSize = 12.sp,
+                color = OnyxColors.TextMuted
+            )
         }
 
         // Mode selector segmented tabs
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 6.dp),
+                .padding(horizontal = 20.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             AppFilterMode.entries.forEach { mode ->
@@ -156,12 +147,11 @@ fun AppSelectorScreen(
         }
 
         if (settings.appFilterMode != AppFilterMode.ALL_APPS) {
-            // 1-tap Discord & Browsers preset button
             if (settings.appFilterMode == AppFilterMode.ONLY_SELECTED) {
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 6.dp)
+                        .padding(horizontal = 20.dp, vertical = 8.dp)
                         .clickable {
                             val matching = apps
                                 .map { it.packageName }
@@ -190,7 +180,9 @@ fun AppSelectorScreen(
                             text = "Discord ve Tarayıcıları Otomatik Seç",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
-                            color = OnyxColors.ActiveEmerald
+                            color = OnyxColors.ActiveEmerald,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -240,6 +232,10 @@ fun AppSelectorScreen(
                 ) {
                     items(filteredApps, key = { it.packageName }) { app ->
                         val checked = app.packageName in settings.selectedPackages
+                        val appIcon by produceState<ImageBitmap?>(initialValue = null, app.packageName) {
+                            value = InstalledAppsProvider.loadAppIcon(context, app.packageName)
+                        }
+
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -247,21 +243,33 @@ fun AppSelectorScreen(
                                 .padding(vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Surface(
-                                modifier = Modifier.size(38.dp),
-                                shape = RoundedCornerShape(10.dp),
-                                color = OnyxColors.SurfaceCard,
-                                border = BorderStroke(1.dp, OnyxColors.BorderHairline)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text(
-                                        text = app.label.take(1).uppercase(),
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (checked) OnyxColors.ActiveEmerald else OnyxColors.TextSecondary
-                                    )
+                            if (appIcon != null) {
+                                Image(
+                                    bitmap = appIcon!!,
+                                    contentDescription = app.label,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                )
+                            } else {
+                                Surface(
+                                    modifier = Modifier.size(40.dp),
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = OnyxColors.SurfaceCard,
+                                    border = BorderStroke(1.dp, OnyxColors.BorderHairline)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = app.label.take(1).uppercase(),
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (checked) OnyxColors.ActiveEmerald else OnyxColors.TextSecondary
+                                        )
+                                    }
                                 }
                             }
+
                             Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
@@ -298,7 +306,7 @@ fun AppSelectorScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(32.dp),
+                    .padding(24.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Surface(

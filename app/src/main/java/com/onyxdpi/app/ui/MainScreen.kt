@@ -3,7 +3,9 @@ package com.onyxdpi.app.ui
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
@@ -15,8 +17,11 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -60,12 +65,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -87,6 +97,7 @@ import com.onyxdpi.app.ui.theme.OnyxColors
 import com.onyxdpi.app.util.ActiveNetworkType
 import com.onyxdpi.app.util.Formatters
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun MainScreen(
@@ -584,29 +595,105 @@ private fun HeroPowerButton(
     val isPressed by interactionSource.collectIsPressedAsState()
 
     val pressScale by animateFloatAsState(
-        targetValue = if (isPressed) 0.94f else 1.0f,
+        targetValue = if (isPressed) 0.91f else 1.0f,
         animationSpec = spring(
-            dampingRatio = 0.64f,
+            dampingRatio = 0.56f,
             stiffness = Spring.StiffnessMedium
         ),
         label = "heroPressScale"
     )
 
-    // Animate ONLY while connecting to keep idle GPU/battery usage at 0% once connected
-    val connectingAlpha = if (isConnecting) {
-        val infiniteTransition = rememberInfiniteTransition(label = "connectPulse")
-        val anim by infiniteTransition.animateFloat(
-            initialValue = 0.24f,
+    // One-shot Start / Stop transition animations (0% idle GPU once settled!)
+    var prevStatus by remember { mutableStateOf(status) }
+    val ringSweep = remember { Animatable(if (status == TunnelStatus.CONNECTED) 1f else 0f) }
+    val startShockwave = remember { Animatable(0f) }
+    val stopRipple = remember { Animatable(0f) }
+    val bounceScale = remember { Animatable(1f) }
+
+    LaunchedEffect(status) {
+        val old = prevStatus
+        prevStatus = status
+        when {
+            status == TunnelStatus.CONNECTED && old != TunnelStatus.CONNECTED -> {
+                launch {
+                    ringSweep.animateTo(1f, tween(480, easing = FastOutSlowInEasing))
+                }
+                launch {
+                    startShockwave.snapTo(0.01f)
+                    startShockwave.animateTo(1f, tween(680, easing = FastOutSlowInEasing))
+                    startShockwave.snapTo(0f)
+                }
+                launch {
+                    bounceScale.animateTo(1.055f, tween(160, easing = FastOutSlowInEasing))
+                    bounceScale.animateTo(
+                        1f,
+                        spring(dampingRatio = 0.52f, stiffness = Spring.StiffnessMediumLow)
+                    )
+                }
+            }
+
+            status == TunnelStatus.CONNECTING && old == TunnelStatus.DISCONNECTED -> {
+                launch {
+                    ringSweep.animateTo(0.35f, tween(320, easing = FastOutSlowInEasing))
+                }
+                launch {
+                    startShockwave.snapTo(0.01f)
+                    startShockwave.animateTo(1f, tween(540, easing = FastOutSlowInEasing))
+                    startShockwave.snapTo(0f)
+                }
+            }
+
+            status == TunnelStatus.DISCONNECTED && (old == TunnelStatus.CONNECTED || old == TunnelStatus.CONNECTING) -> {
+                launch {
+                    ringSweep.animateTo(0f, tween(420, easing = FastOutSlowInEasing))
+                }
+                launch {
+                    stopRipple.snapTo(1f)
+                    stopRipple.animateTo(0f, tween(480, easing = FastOutSlowInEasing))
+                }
+                launch {
+                    bounceScale.animateTo(0.95f, tween(130, easing = FastOutSlowInEasing))
+                    bounceScale.animateTo(
+                        1f,
+                        spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMedium)
+                    )
+                }
+            }
+
+            status == TunnelStatus.ERROR -> {
+                launch { ringSweep.animateTo(1f, tween(300)) }
+            }
+        }
+    }
+
+    // Orbiting arc + soft pulse ONLY while connecting (torn down immediately when connected or idle)
+    val connectingOrbitDeg: Float
+    val connectingAlpha: Float
+    if (isConnecting) {
+        val infiniteTransition = rememberInfiniteTransition(label = "connectOrbit")
+        val deg by infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1050, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "orbitDeg"
+        )
+        val pulse by infiniteTransition.animateFloat(
+            initialValue = 0.22f,
             targetValue = 0.06f,
             animationSpec = infiniteRepeatable(
-                animation = tween(1350, easing = FastOutSlowInEasing),
+                animation = tween(1150, easing = FastOutSlowInEasing),
                 repeatMode = RepeatMode.Reverse
             ),
             label = "pulseAlpha"
         )
-        anim
+        connectingOrbitDeg = deg
+        connectingAlpha = pulse
     } else {
-        0f
+        connectingOrbitDeg = 0f
+        connectingAlpha = 0f
     }
 
     val staticHaloAlpha by animateFloatAsState(
@@ -615,7 +702,7 @@ private fun HeroPowerButton(
             TunnelStatus.ERROR -> 0.10f
             else -> 0f
         },
-        animationSpec = tween(320),
+        animationSpec = tween(360),
         label = "heroStaticHaloAlpha"
     )
     val haloAlpha = if (isConnecting) connectingAlpha else staticHaloAlpha
@@ -627,19 +714,14 @@ private fun HeroPowerButton(
             TunnelStatus.ERROR -> OnyxColors.ErrorRed
             TunnelStatus.DISCONNECTED -> OnyxColors.TextPrimary
         },
-        animationSpec = tween(320),
+        animationSpec = tween(340),
         label = "heroAccent"
     )
 
-    val ringBorderColor by animateColorAsState(
-        targetValue = when (status) {
-            TunnelStatus.CONNECTED -> OnyxColors.ActiveEmerald.copy(alpha = 0.72f)
-            TunnelStatus.CONNECTING -> OnyxColors.ConnectingAmber.copy(alpha = 0.72f)
-            TunnelStatus.ERROR -> OnyxColors.ErrorRed.copy(alpha = 0.65f)
-            TunnelStatus.DISCONNECTED -> OnyxColors.BorderStrong
-        },
-        animationSpec = tween(320),
-        label = "ringBorder"
+    val centerFillColor by animateColorAsState(
+        targetValue = if (isConnected) OnyxColors.ButtonActiveCenter else OnyxColors.SurfaceElevated,
+        animationSpec = tween(380),
+        label = "heroCenterFill"
     )
 
     val actionLabel = when {
@@ -648,18 +730,56 @@ private fun HeroPowerButton(
         else -> s.btnStart
     }
 
-    val outerBoxSize = buttonSize + 24.dp
+    val outerBoxSize = buttonSize + 44.dp
     val haloSize = buttonSize + 14.dp
+    val emeraldRingColor = OnyxColors.ActiveEmerald
+    val baseHairlineColor = OnyxColors.BorderStrong
+    val stopRippleColor = OnyxColors.TextSecondary
 
     Box(
         modifier = Modifier
             .size(outerBoxSize)
             .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
+                val combined = pressScale * bounceScale.value
+                scaleX = combined
+                scaleY = combined
             },
         contentAlignment = Alignment.Center
     ) {
+        // One-shot Start expanding shockwave & Stop contracting release wave + perimeter ring sweep
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val cx = size.width / 2f
+            val cy = size.height / 2f
+            val btnRadius = buttonSize.toPx() / 2f
+
+            // Expanding emerald shockwave on Start
+            val sw = startShockwave.value
+            if (sw > 0.005f && sw < 0.995f) {
+                val radius = btnRadius * (1.0f + 0.30f * sw)
+                val alpha = (1f - sw) * (1f - sw) * 0.65f
+                val strokeW = (3.2.dp.toPx() * (1f - sw * 0.72f)).coerceAtLeast(1f)
+                drawCircle(
+                    color = emeraldRingColor.copy(alpha = alpha),
+                    radius = radius,
+                    center = Offset(cx, cy),
+                    style = Stroke(width = strokeW)
+                )
+            }
+
+            // Contracting cool release ripple on Stop
+            val sr = stopRipple.value
+            if (sr > 0.005f) {
+                val radius = btnRadius * (0.90f + 0.24f * sr)
+                val alpha = sr * 0.40f
+                drawCircle(
+                    color = stopRippleColor.copy(alpha = alpha),
+                    radius = radius,
+                    center = Offset(cx, cy),
+                    style = Stroke(width = 2.dp.toPx() * sr)
+                )
+            }
+        }
+
         if (haloAlpha > 0.005f) {
             Box(
                 modifier = Modifier
@@ -676,15 +796,10 @@ private fun HeroPowerButton(
                 .background(
                     Brush.radialGradient(
                         colors = listOf(
-                            if (isConnected) OnyxColors.ButtonActiveCenter else OnyxColors.SurfaceElevated,
+                            centerFillColor,
                             OnyxColors.SurfaceCard
                         )
                     )
-                )
-                .border(
-                    width = if (isConnected || isConnecting) 2.dp else 1.25.dp,
-                    color = ringBorderColor,
-                    shape = CircleShape
                 )
                 .semantics {
                     role = Role.Button
@@ -697,23 +812,66 @@ private fun HeroPowerButton(
                 ),
             contentAlignment = Alignment.Center
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                if (isConnecting) {
-                    androidx.compose.material3.CircularProgressIndicator(
-                        color = accentColor,
-                        strokeWidth = 2.2.dp,
-                        modifier = Modifier.size(22.dp)
+            // Animated perimeter ring: base hairline + smooth Start/Stop sweep + Connecting orbit
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val inset = 2.dp.toPx()
+                val arcSize = Size(size.width - inset * 2, size.height - inset * 2)
+                val topLeft = Offset(inset, inset)
+
+                // Resting hairline border
+                drawArc(
+                    color = baseHairlineColor,
+                    startAngle = 0f,
+                    sweepAngle = 360f,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(width = 1.25.dp.toPx())
+                )
+
+                // Smooth Start lock-in / Stop unwind progress ring
+                val sweep = ringSweep.value
+                if (sweep > 0.005f && !isConnecting) {
+                    drawArc(
+                        color = accentColor.copy(alpha = 0.82f),
+                        startAngle = -90f,
+                        sweepAngle = 360f * sweep,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arcSize,
+                        style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round)
                     )
-                    Spacer(modifier = Modifier.height(10.dp))
                 }
+
+                // Luminous orbiting arc while connecting
+                if (isConnecting) {
+                    drawArc(
+                        color = accentColor,
+                        startAngle = connectingOrbitDeg - 90f,
+                        sweepAngle = 115f,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arcSize,
+                        style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round)
+                    )
+                }
+            }
+
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 AnimatedContent(
-                    targetState = actionLabel,
+                    targetState = Pair(actionLabel, isConnected),
                     transitionSpec = {
-                        (fadeIn(tween(180)) + scaleIn(initialScale = 0.92f, animationSpec = tween(180))) togetherWith
-                            fadeOut(tween(120))
+                        val goingActive = targetState.second
+                        val enter = slideInVertically(tween(240, easing = FastOutSlowInEasing)) {
+                            if (goingActive) it / 2 else -it / 2
+                        } + fadeIn(tween(210)) + scaleIn(initialScale = 0.90f, animationSpec = tween(220))
+                        val exit = slideOutVertically(tween(170, easing = FastOutSlowInEasing)) {
+                            if (goingActive) -it / 2 else it / 2
+                        } + fadeOut(tween(140))
+                        enter togetherWith exit
                     },
                     label = "heroActionLabel"
-                ) { label ->
+                ) { (label, _) ->
                     Text(
                         text = label,
                         fontSize = if (buttonSize < 180.dp) 18.sp else 21.sp,

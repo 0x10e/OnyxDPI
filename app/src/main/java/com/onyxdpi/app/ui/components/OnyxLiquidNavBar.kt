@@ -13,9 +13,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,8 +32,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -52,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import com.onyxdpi.app.ui.theme.OnyxColors
 import kotlin.math.abs
@@ -63,11 +60,11 @@ data class LiquidNavItem(
 )
 
 /**
- * Fluid curved-notch bottom navigation bar inspired by floating-orb liquid docks:
- * - 4 fixed equal-width slots (zero horizontal tab shifting on any screen size)
- * - Viscous-elastic spring-driven concave Bezier cradle carved smoothly along the top edge
- * - Floating circular orb gliding inside the cradle with subtle liquid stretch during motion
- * - Zero idle GPU cost: springs settle completely with no infinite transitions
+ * Precision-engineered liquid curved-notch bottom navigation bar:
+ * - Mathematically concentric ~6dp gap all the way around the 44dp floating orb (zero clipping on 360dp+ screens)
+ * - Exact top-coordinate icon interpolation so the active icon lands dead-center inside the orb on any font scale
+ * - Viscous-elastic spring physics with subtle surface-tension stretch during travel
+ * - Zero horizontal tab shifting and 0% idle GPU cost once settled
  */
 @Composable
 fun OnyxLiquidNavBar(
@@ -83,43 +80,48 @@ fun OnyxLiquidNavBar(
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val density = LocalDensity.current
 
-    // Viscous-elastic liquid spring for fluid glide + subtle overshoot settle
+    // Smooth viscous-elastic spring for fluid glide
     val animatedIndex by animateFloatAsState(
         targetValue = safeSelected.toFloat(),
         animationSpec = spring(
-            dampingRatio = 0.66f,
-            stiffness = 290f
+            dampingRatio = 0.70f,
+            stiffness = 300f
         ),
         label = "liquidNavIndex"
     )
 
-    // Measure live motion travel to create subtle liquid surface-tension stretch
-    val travelTension = abs(animatedIndex - safeSelected.toFloat()).coerceIn(0f, 1.5f)
-    val orbScaleX = 1f + travelTension * 0.14f
-    val orbScaleY = 1f - travelTension * 0.08f
+    val travelTension = abs(animatedIndex - safeSelected.toFloat()).coerceIn(0f, 1.4f)
+    val orbScaleX = 1f + travelTension * 0.13f
+    val orbScaleY = 1f - travelTension * 0.07f
 
     val barSurfaceColor = if (isDark) Color(0xFF0E1016) else Color(0xFFFFFFFF)
-    val barTopBorderColor = if (isDark) Color(0xFF232836) else Color(0xFFE2E6EE)
-    val orbFillColor = if (isDark) Color(0xFF151B26) else Color(0xFFFFFFFF)
+    val barTopBorderColor = if (isDark) Color(0xFF232836) else Color(0xFFE3E7EF)
+    val orbFillColor = if (isDark) Color(0xFF151A24) else Color(0xFFFFFFFF)
     val orbRimColor = if (isDark) {
-        OnyxColors.ActiveEmerald.copy(alpha = 0.42f)
+        OnyxColors.ActiveEmerald.copy(alpha = 0.55f)
     } else {
-        OnyxColors.ActiveEmerald.copy(alpha = 0.28f)
+        Color(0xFFE2E8F0)
     }
     val activeAccent = OnyxColors.ActiveEmerald
     val inactiveColor = if (isDark) OnyxColors.TextMuted else OnyxColors.TextSecondary
 
-    val orbDiameter = 48.dp
-    val topOverhang = 20.dp
-    val barBodyHeight = 64.dp
-    val totalHeight = topOverhang + barBodyHeight
+    // Exact shared geometry constants
+    val orbDiameter = 44.dp
+    val orbTopY = 1.dp
+    val orbCenterY = orbTopY + orbDiameter / 2 // 23.dp
+    val barTopY = 18.dp
+    val barBodyHeight = 60.dp
+    val totalHeight = barTopY + barBodyHeight // 78.dp
+    val iconSize = 20.dp
+    val activeIconTopY = orbCenterY - iconSize / 2 // 13.dp (exact center of orb!)
+    val inactiveIconTopY = barTopY + 11.dp // 29.dp
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .background(Color.Transparent)
     ) {
-        // Solid bottom extension behind system navigation bar gestures/buttons
+        // Solid fill extending cleanly behind system gesture bar
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -137,94 +139,75 @@ fun OnyxLiquidNavBar(
         ) {
             val slotWidth = maxWidth / items.size
             val slotWidthPx = with(density) { slotWidth.toPx() }
-            val topOverhangPx = with(density) { topOverhang.toPx() }
-            val barCornerPx = with(density) { 8.dp.toPx() }
+            val barTopPx = with(density) { barTopY.toPx() }
 
-            // Canvas coordinates are always physical left-to-right; mirror index in RTL
+            // Canvas is always physical left-to-right; mirror index in RTL
             val physicalCenterIndex = if (isRtl) (items.lastIndex - animatedIndex) else animatedIndex
             val notchCenterX = slotWidthPx * (physicalCenterIndex + 0.5f)
 
-            // 1. Liquid curved-notch bar background & crisp top hairline
+            // 1. Concentric liquid Bezier cradle + crisp hairline rim (no muddy glow bleed)
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val w = size.width
                 val h = size.height
-                val topY = topOverhangPx
+                val topY = barTopPx
 
-                val baseNotchHalf = with(density) { 37.dp.toPx() }
-                val notchHalf = (baseNotchHalf * (1f + travelTension * 0.08f)).coerceAtMost(slotWidthPx * 0.48f)
-                val notchDepth = with(density) { 34.dp.toPx() } * (1f - travelTension * 0.05f)
+                val maxHalf = with(density) { 45.dp.toPx() }
+                val baseHalf = (slotWidthPx * 0.47f).coerceAtMost(maxHalf)
+                val notchHalf = (baseHalf * (1f + travelTension * 0.05f)).coerceAtMost(slotWidthPx * 0.49f)
+                val notchDepth = with(density) { 33.dp.toPx() } * (1f - travelTension * 0.04f)
 
-                val cX = notchCenterX.coerceIn(notchHalf + barCornerPx, w - notchHalf - barCornerPx)
+                val cX = notchCenterX.coerceIn(notchHalf + 1f, w - notchHalf - 1f)
                 val leftEdge = cX - notchHalf
                 val rightEdge = cX + notchHalf
 
                 val fillPath = Path().apply {
-                    moveTo(0f, topY + barCornerPx)
-                    quadraticTo(0f, topY, barCornerPx, topY)
+                    moveTo(0f, topY)
                     lineTo(leftEdge, topY)
-                    // Smooth S-curve descending into liquid cradle
+                    // Wide concentric basin clearing the 22dp orb radius by ~6dp at every angle
                     cubicTo(
-                        x1 = leftEdge + (cX - leftEdge) * 0.44f,
+                        x1 = leftEdge + notchHalf * 0.34f,
                         y1 = topY,
-                        x2 = cX - notchHalf * 0.46f,
+                        x2 = cX - notchHalf * 0.62f,
                         y2 = topY + notchDepth,
                         x3 = cX,
                         y3 = topY + notchDepth
                     )
-                    // Symmetric S-curve ascending back to top rim
                     cubicTo(
-                        x1 = cX + notchHalf * 0.46f,
+                        x1 = cX + notchHalf * 0.62f,
                         y1 = topY + notchDepth,
-                        x2 = rightEdge - (rightEdge - cX) * 0.44f,
+                        x2 = rightEdge - notchHalf * 0.34f,
                         y2 = topY,
                         x3 = rightEdge,
                         y3 = topY
                     )
-                    lineTo(w - barCornerPx, topY)
-                    quadraticTo(w, topY, w, topY + barCornerPx)
+                    lineTo(w, topY)
                     lineTo(w, h)
                     lineTo(0f, h)
                     close()
                 }
 
-                // Soft ambient shadow above the curved bar
-                drawPath(
-                    path = fillPath,
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            Color.Black.copy(alpha = if (isDark) 0.35f else 0.08f),
-                            Color.Transparent
-                        ),
-                        startY = topY - with(density) { 8.dp.toPx() },
-                        endY = topY + with(density) { 12.dp.toPx() }
-                    )
-                )
-
                 drawPath(path = fillPath, color = barSurfaceColor)
 
-                // Top hairline following the liquid curve
                 val rimPath = Path().apply {
-                    moveTo(0f, topY + barCornerPx)
-                    quadraticTo(0f, topY, barCornerPx, topY)
+                    moveTo(0f, topY)
                     lineTo(leftEdge, topY)
                     cubicTo(
-                        x1 = leftEdge + (cX - leftEdge) * 0.44f,
+                        x1 = leftEdge + notchHalf * 0.34f,
                         y1 = topY,
-                        x2 = cX - notchHalf * 0.46f,
+                        x2 = cX - notchHalf * 0.62f,
                         y2 = topY + notchDepth,
                         x3 = cX,
                         y3 = topY + notchDepth
                     )
                     cubicTo(
-                        x1 = cX + notchHalf * 0.46f,
+                        x1 = cX + notchHalf * 0.62f,
                         y1 = topY + notchDepth,
-                        x2 = rightEdge - (rightEdge - cX) * 0.44f,
+                        x2 = rightEdge - notchHalf * 0.34f,
                         y2 = topY,
                         x3 = rightEdge,
                         y3 = topY
                     )
-                    lineTo(w - barCornerPx, topY)
-                    quadraticTo(w, topY, w, topY + barCornerPx)
+                    lineTo(w, topY)
                 }
 
                 drawPath(
@@ -232,52 +215,36 @@ fun OnyxLiquidNavBar(
                     color = barTopBorderColor,
                     style = Stroke(width = with(density) { 1.dp.toPx() }, cap = StrokeCap.Round)
                 )
-
-                // Subtle emerald reflection glowing inside the liquid cradle
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            activeAccent.copy(alpha = if (isDark) 0.16f else 0.10f),
-                            Color.Transparent
-                        ),
-                        center = Offset(cX, topY + with(density) { 10.dp.toPx() }),
-                        radius = with(density) { 36.dp.toPx() }
-                    ),
-                    radius = with(density) { 36.dp.toPx() },
-                    center = Offset(cX, topY + with(density) { 10.dp.toPx() })
-                )
             }
 
-            // 2. Floating liquid circular orb nestled inside the concave cradle
+            // 2. Crisp floating circular orb gliding cleanly inside the concentric basin
             val orbOffsetX = slotWidth * animatedIndex + (slotWidth - orbDiameter) / 2
             Box(
                 modifier = Modifier
-                    .offset(x = orbOffsetX, y = 0.dp)
+                    .offset(x = orbOffsetX, y = orbTopY)
                     .size(orbDiameter)
                     .graphicsLayer {
                         scaleX = orbScaleX
                         scaleY = orbScaleY
                     }
                     .shadow(
-                        elevation = if (isDark) 10.dp else 12.dp,
+                        elevation = if (isDark) 6.dp else 10.dp,
                         shape = CircleShape,
-                        ambientColor = if (isDark) activeAccent else Color.Black.copy(alpha = 0.22f),
-                        spotColor = if (isDark) activeAccent.copy(alpha = 0.45f) else Color.Black.copy(alpha = 0.24f)
+                        ambientColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.16f),
+                        spotColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.18f)
                     )
                     .clip(CircleShape)
                     .background(orbFillColor)
                     .border(width = 1.25.dp, color = orbRimColor, shape = CircleShape)
             )
 
-            // 3. Fixed equal-width interactive tab columns (icons smoothly rise into the orb)
+            // 3. Fixed equal-width tab columns with exact top-aligned icon interpolation
             Row(
-                modifier = Modifier
-                    .fillMaxSize(),
+                modifier = Modifier.fillMaxSize(),
                 verticalAlignment = Alignment.Bottom
             ) {
                 items.forEachIndexed { index, item ->
                     val isSelected = index == safeSelected
-                    // Smooth proximity factor [0..1] as the liquid orb passes over this column
                     val proximity = (1f - abs(animatedIndex - index.toFloat())).coerceIn(0f, 1f)
                     val interactionSource = remember { MutableInteractionSource() }
                     val isPressed by interactionSource.collectIsPressedAsState()
@@ -285,7 +252,7 @@ fun OnyxLiquidNavBar(
                     val pressScale by animateFloatAsState(
                         targetValue = if (isPressed) 0.90f else 1f,
                         animationSpec = spring(
-                            dampingRatio = 0.58f,
+                            dampingRatio = 0.60f,
                             stiffness = Spring.StiffnessMedium
                         ),
                         label = "tabPressScale"
@@ -301,7 +268,7 @@ fun OnyxLiquidNavBar(
                         label = "tabLabelTint"
                     )
 
-                    val liftPx = with(density) { 22.5.dp.toPx() }
+                    val iconTopY = lerp(inactiveIconTopY, activeIconTopY, proximity)
 
                     Box(
                         modifier = Modifier
@@ -315,60 +282,53 @@ fun OnyxLiquidNavBar(
                                 interactionSource = interactionSource,
                                 indication = null,
                                 onClick = { onSelect(index) }
-                            ),
-                        contentAlignment = Alignment.BottomCenter
+                            )
                     ) {
-                        Column(
+                        // Icon positioned with exact coordinate math -> always dead-center inside orb
+                        Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .height(barBodyHeight)
-                                .padding(bottom = 8.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Spacer(modifier = Modifier.weight(1f))
-
-                            // Icon lifts smoothly up into the floating orb when selected
-                            Box(
-                                modifier = Modifier.graphicsLayer {
-                                    translationY = -liftPx * proximity
-                                    val s = (1f + 0.14f * proximity) * pressScale
+                                .align(Alignment.TopCenter)
+                                .offset(y = iconTopY)
+                                .graphicsLayer {
+                                    val s = (1f + 0.10f * proximity) * pressScale
                                     scaleX = s
                                     scaleY = s
                                 }
-                            ) {
-                                Icon(
-                                    imageVector = item.icon,
-                                    contentDescription = item.label,
-                                    tint = iconTint,
-                                    modifier = Modifier.size(21.dp)
+                        ) {
+                            Icon(
+                                imageVector = item.icon,
+                                contentDescription = item.label,
+                                tint = iconTint,
+                                modifier = Modifier.size(iconSize)
+                            )
+                            if (item.showBadge && !isSelected) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.5.dp)
+                                        .align(Alignment.TopEnd)
+                                        .clip(CircleShape)
+                                        .background(activeAccent)
+                                        .border(1.5.dp, barSurfaceColor, CircleShape)
                                 )
-                                if (item.showBadge && !isSelected) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(8.dp)
-                                            .align(Alignment.TopEnd)
-                                            .clip(CircleShape)
-                                            .background(activeAccent)
-                                            .border(1.5.dp, barSurfaceColor, CircleShape)
-                                    )
-                                }
                             }
+                        }
 
-                            Spacer(modifier = Modifier.height(5.dp))
-
-                            Text(
-                                text = item.label,
-                                fontSize = 10.5.sp,
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                color = labelTint,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.graphicsLayer {
+                        // Label anchored cleanly at bottom below the 51dp basin
+                        Text(
+                            text = item.label,
+                            fontSize = 10.sp,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = labelTint,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = 7.dp)
+                                .graphicsLayer {
                                     alpha = 0.72f + 0.28f * proximity
                                 }
-                            )
-                        }
+                        )
                     }
                 }
             }

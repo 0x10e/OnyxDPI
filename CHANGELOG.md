@@ -2,6 +2,9 @@
 
 ## 2026-12-11
 
+- **v1.0.10 Eşmerkezli Kusursuz Liquid Navbar & Başlat/Durdur Geçiş Animasyonları**:
+  - `OnyxLiquidNavBar` eğri geometrisi yeniden hesaplandı: 44dp yüzer küre ile içbükey Bezier yuvası arasında her açıda eşmerkezli `~6dp` temiz boşluk oluşturuldu, sol/sağ kenar sıkışması ve bulanık parlama taşması kaldırıldı, aktif ikon font ölçeğinden bağımsız olarak kürenin tam merkezine kilitlendi.
+  - Ana **BAŞLAT / DURDUR** düğmesine akıcı geçiş animasyonları eklendi: başlatırken dışa doğru genişleyen zümrüt şok dalgası + saat yönünde kilitlenen çevre halkası + yaylı oturma, bağlanırken çevreleyen ışık yayı, durdururken geri sarılan halka + içe çekilen gevşeme dalgası ve yönlü metin geçişi (beklemede `%0` GPU).
 - **v1.0.9 Rootsuz Uygulama İçi Güncelleme Kesin Düzeltmesi (Android 14+ BAL & Xiaomi/Samsung Uyumlu)**:
   - `PackageInstaller` onay penceresinin `BroadcastReceiver` üzerinden açılırken Android 14+ (*Background Activity Launch*) ve Xiaomi HyperOS/MIUI tarafından sessizce engellenmesi giderildi; artık doğrudan ön plandaki `MainActivity` üzerinden açılır.
   - Güncelleme paketi tarayıcı veya `İndirilenler` klasörü kullanılmadan tek seferde özel uygulama önbelleğine indirilir; `PackageInstaller.Session` 4.5 saniye içinde yanıt vermezse (MIUI/OEM kısıtı) ek indirme yapmadan anında yerel `FileProvider` güncelleme penceresi açılır.

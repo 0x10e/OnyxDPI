@@ -2,7 +2,8 @@
 
 ## 2026-12-12
 
-- Android Özel DNS bağlantıları (TCP 853) seçilen sunucuya, TLS el sıkışmasına paket işleme profili uygulanmadan iletiliyor. Bu değişiklik, uygulamanın mobil veri ve Wi-Fi üzerinde Özel DNS doğrulamasına müdahale etmesini önlüyor.
+- **v1.0.13 Özel DNS uyumluluğu**
+  - Tünele giren Android Özel DNS bağlantıları (TCP 853), TLS el sıkışmasına paket işleme profili uygulanmadan seçilen sunucuya iletiliyor.
 
 ## 2026-12-11
 

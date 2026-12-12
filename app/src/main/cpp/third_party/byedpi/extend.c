@@ -114,6 +114,13 @@ static struct elem_i *cache_add(
 int connect_hook(struct poolhd *pool, struct eval *val, 
         const union sockaddr_u *dst, evcb_t next)
 {
+    // Android Private DNS uses DNS over TLS on TCP port 853.
+    // Keep the original resolver and leave its TLS handshake untouched.
+    if (dst->in.sin_port == htons(853)) {
+        val->dp = NULL;
+        return create_conn(pool, val, dst, next);
+    }
+
     struct desync_params *dp = params.dp;
     
     if (!val->dp_mask) {
@@ -505,7 +512,7 @@ ssize_t tcp_send_hook(struct poolhd *pool,
         struct eval *remote, struct buffer *buff, ssize_t *n, bool *wait)
 {
     ssize_t sn = -1;
-    int skip = remote->flag != FLAG_CONN; 
+    int skip = remote->flag != FLAG_CONN || !remote->pair->dp;
     size_t off = buff->offset;
     
     if (!skip) {
@@ -539,6 +546,13 @@ ssize_t tcp_recv_hook(struct poolhd *pool,
         struct eval *val, struct buffer *buff)
 {
     ssize_t n = recv(val->fd, buff->data, buff->size, 0);
+    struct eval *client = val->flag == FLAG_CONN ? val->pair : val;
+    if (!client->dp) {
+        if (n < 0 && get_e() == EAGAIN) {
+            return 0;
+        }
+        return n > 0 ? n : -1;
+    }
     if (n < 1) {
         if (!n) {
             if (val->flag != FLAG_CONN) {

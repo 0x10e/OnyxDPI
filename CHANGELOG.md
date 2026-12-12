@@ -1,5 +1,9 @@
 # Değişiklik Günlüğü
 
+## 2026-12-12
+
+- Android Özel DNS bağlantıları (TCP 853) seçilen sunucuya, TLS el sıkışmasına paket işleme profili uygulanmadan iletiliyor. Bu değişiklik, uygulamanın mobil veri ve Wi-Fi üzerinde Özel DNS doğrulamasına müdahale etmesini önlüyor.
+
 ## 2026-12-11
 
 - **v1.0.12 Sıfır Arka Plan Uyanması (Ultra Pil Koruması) & Günde 1 Kez (12:00) Güncelleme Kontrolü**:

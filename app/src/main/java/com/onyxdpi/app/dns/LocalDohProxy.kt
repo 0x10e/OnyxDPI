@@ -97,11 +97,9 @@ class LocalDohProxy(
                     if (reply != null && !udpSocket.isClosed) {
                         try {
                             val outPacket = DatagramPacket(reply, reply.size, clientAddress, clientPort)
-                            synchronized(udpSocket) {
-                                if (!udpSocket.isClosed) {
-                                    udpSocket.send(outPacket)
-                                }
-                            }
+                            // Never lock the socket here: receive() holds its monitor while waiting, so
+                            // the answer would be stuck until the next query arrives
+                            udpSocket.send(outPacket)
                         } catch (_: Exception) {
                             // Socket may have closed during stop
                         }

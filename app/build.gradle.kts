@@ -11,8 +11,9 @@ android {
         applicationId = "com.onyxdpi.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 14
-        versionName = "1.0.13"
+        versionCode = 15
+        versionName = "1.0.14"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
@@ -44,10 +45,12 @@ android {
     buildTypes {
         release {
             val ksPath = System.getenv("ONYX_KEYSTORE_PATH")
+            // Without the release key the APK stays unsigned: one signed with the debug key could
+            // not update existing installs
             signingConfig = if (!ksPath.isNullOrBlank() && file(ksPath).exists()) {
                 signingConfigs.getByName("release")
             } else {
-                signingConfigs.getByName("debug")
+                null
             }
             isMinifyEnabled = true
             isShrinkResources = true
@@ -106,4 +109,7 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.junit)
 }

@@ -11,3 +11,4 @@
 *.keystore
 *.jks
 graphify-out/
+.kotlin/

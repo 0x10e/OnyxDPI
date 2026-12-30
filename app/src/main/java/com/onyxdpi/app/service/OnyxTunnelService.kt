@@ -4,12 +4,14 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
 import android.net.IpPrefix
+import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import android.util.Log
 import com.onyxdpi.app.data.SettingsRepository
 import com.onyxdpi.app.dns.LocalDohProxy
@@ -32,8 +34,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.net.Inet6Address
 import java.net.InetAddress
@@ -49,7 +53,6 @@ import java.net.ServerSocket
 class OnyxTunnelService : VpnService() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val lifecycleMutex = Mutex()
     private lateinit var settingsRepo: SettingsRepository
 
     private var tunInterface: ParcelFileDescriptor? = null
@@ -59,6 +62,12 @@ class OnyxTunnelService : VpnService() {
     private var connectedSinceMs: Long = 0L
     private var activeSettings: OnyxSettings = OnyxSettings()
     private var isInForeground = false
+    private var activeIpv6 = false
+    private var startedAtElapsedMs = 0L
+    private var handledStartId = 0
+
+    @Volatile
+    private var ipv6RecheckJob: Job? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -71,10 +80,12 @@ class OnyxTunnelService : VpnService() {
             ACTION_STOP -> {
                 serviceScope.launch {
                     lifecycleMutex.withLock {
+                        handledStartId = startId
                         val snapshot = settingsRepo.getSnapshot()
                         stopEngineLocked(showStandbyIfEnabled = snapshot.showNotification)
+                        // By id, so a start that arrived meanwhile keeps the service alive
+                        stopSelfResult(startId)
                     }
-                    stopSelf()
                 }
                 return START_NOT_STICKY
             }
@@ -83,6 +94,11 @@ class OnyxTunnelService : VpnService() {
                 val show = intent.getBooleanExtra(EXTRA_SHOW_NOTIFICATION, true)
                 serviceScope.launch {
                     lifecycleMutex.withLock {
+                        handledStartId = startId
+                        if (engineOwner !== this@OnyxTunnelService) {
+                            stopSelfResult(startId)
+                            return@withLock
+                        }
                         activeSettings = activeSettings.copy(showNotification = show)
                         applyNotificationVisibilityLocked(show)
                     }
@@ -104,15 +120,15 @@ class OnyxTunnelService : VpnService() {
                 }
                 serviceScope.launch {
                     lifecycleMutex.withLock {
-                        val snapshot = settingsRepo.getSnapshot()
-                        stopEngineLocked(showStandbyIfEnabled = false)
-                        startEngineLocked(snapshot)
+                        handledStartId = startId
+                        restartEngineLocked(settingsRepo.getSnapshot())
                     }
                 }
                 return START_STICKY
             }
 
-            ACTION_START, null -> {
+            // SERVICE_INTERFACE is how Android itself starts an always-on VPN
+            ACTION_START, SERVICE_INTERFACE, null -> {
                 val mustEnterFg = (intent?.getBooleanExtra(EXTRA_STARTED_AS_FOREGROUND, false) == true) ||
                     (intent?.getBooleanExtra(EXTRA_SHOW_NOTIFICATION, true) ?: true)
                 if (mustEnterFg) {
@@ -126,8 +142,11 @@ class OnyxTunnelService : VpnService() {
                 }
                 serviceScope.launch {
                     lifecycleMutex.withLock {
+                        handledStartId = startId
                         val snapshot = settingsRepo.getSnapshot()
-                        if (TunnelController.state.value.status == TunnelStatus.CONNECTED) {
+                        if (engineOwner === this@OnyxTunnelService &&
+                            TunnelController.state.value.status == TunnelStatus.CONNECTED
+                        ) {
                             applyNotificationVisibilityLocked(snapshot.showNotification)
                             return@withLock
                         }
@@ -146,42 +165,43 @@ class OnyxTunnelService : VpnService() {
             lifecycleMutex.withLock {
                 val snapshot = settingsRepo.getSnapshot()
                 stopEngineLocked(showStandbyIfEnabled = snapshot.showNotification)
+                stopSelfResult(handledStartId)
             }
-            stopSelf()
         }
-        super.onRevoke()
+        // No super call: it stops the service at once and would cancel the cleanup above
     }
 
     override fun onDestroy() {
         unregisterNetworkWatcher()
-        statsJob?.cancel()
-        val pfd = tunInterface
-        tunInterface = null
-        val doh = dohProxy
-        dohProxy = null
         serviceScope.cancel()
 
         // Offload native pthread_join cleanup off the main thread to guarantee zero ANR
         Thread({
-            try {
-                HevTunnelBridge.TProxyStopService()
-            } catch (_: Exception) {
+            runBlocking {
+                lifecycleMutex.withLock {
+                    // The engines are process-wide: leave them alone if a newer service owns them
+                    if (engineOwner === this@OnyxTunnelService) {
+                        releaseEngineLocked()
+                        TunnelController.setState(
+                            TunnelState(activeProfile = activeSettings.profile)
+                        )
+                    }
+                }
             }
-            try {
-                pfd?.close()
-            } catch (_: Exception) {
-            }
-            try {
-                ByeDpiBridge.nativeStop()
-            } catch (_: Exception) {
-            }
-            doh?.stop()
         }, "onyxdpi-cleanup").start()
 
         super.onDestroy()
     }
 
+    private fun restartEngineLocked(settings: OnyxSettings) {
+        // Android 12+ may refuse to re-enter the foreground from the background, so stay in it
+        stopEngineLocked(showStandbyIfEnabled = false, keepForeground = true)
+        startEngineLocked(settings)
+    }
+
     private fun startEngineLocked(settings: OnyxSettings) {
+        engineOwner?.releaseEngineLocked()
+        engineOwner = this
         activeSettings = settings
         TunnelController.setState(
             TunnelState(
@@ -231,7 +251,8 @@ class OnyxTunnelService : VpnService() {
             }
 
             // 4. Establish local Android TUN interface (excludes Hotspot/LAN & only enables IPv6 when real IPv6 exists)
-            val enableIpv6 = hasGlobalIpv6OnActiveNetwork()
+            val enableIpv6 = hasGlobalIpv6OnActiveNetwork() == true
+            activeIpv6 = enableIpv6
             val pfd = establishTunnel(settings, enableIpv6)
                 ?: throw IllegalStateException("Yerel tünel izni alınamadı. Lütfen tekrar Başlat'a dokun.")
             tunInterface = pfd
@@ -250,6 +271,7 @@ class OnyxTunnelService : VpnService() {
             }
 
             connectedSinceMs = System.currentTimeMillis()
+            startedAtElapsedMs = SystemClock.elapsedRealtime()
             TunnelController.setState(
                 TunnelState(
                     status = TunnelStatus.CONNECTED,
@@ -287,11 +309,34 @@ class OnyxTunnelService : VpnService() {
                 )
             )
             TunnelController.requestTileRefresh(this)
-            stopSelf()
+            stopSelfResult(handledStartId)
         }
     }
 
-    private fun stopEngineLocked(showStandbyIfEnabled: Boolean) {
+    /** Restarts a crashed engine once; if it dies again soon after, reports the failure. */
+    private suspend fun recoverFromEngineDeath() {
+        lifecycleMutex.withLock {
+            if (engineOwner !== this) return
+            Log.w(TAG, "Native engine stopped unexpectedly")
+            if (SystemClock.elapsedRealtime() - startedAtElapsedMs >= MIN_UPTIME_FOR_RESTART_MS) {
+                restartEngineLocked(settingsRepo.getSnapshot())
+                return
+            }
+            stopEngineLocked(showStandbyIfEnabled = false)
+            TunnelController.setState(
+                TunnelState(
+                    status = TunnelStatus.ERROR,
+                    activeProfile = activeSettings.profile,
+                    errorMessage = "Yerel motor beklenmedik şekilde durdu. Tekrar Başlat'a dokun veya farklı bir profil dene."
+                )
+            )
+            TunnelController.requestTileRefresh(this)
+            OnyxNotificationManager.showStandbyNotification(this, stoppedUnexpectedly = true)
+            stopSelfResult(handledStartId)
+        }
+    }
+
+    private fun releaseEngineLocked() {
         unregisterNetworkWatcher()
         statsJob?.cancel()
         statsJob = null
@@ -317,12 +362,19 @@ class OnyxTunnelService : VpnService() {
         dohProxy?.stop()
         dohProxy = null
         connectedSinceMs = 0L
+        if (engineOwner === this) engineOwner = null
+    }
 
-        exitForegroundLocked()
-        if (showStandbyIfEnabled) {
-            OnyxNotificationManager.showStandbyNotification(this)
-        } else {
-            OnyxNotificationManager.cancelAll(this)
+    private fun stopEngineLocked(showStandbyIfEnabled: Boolean, keepForeground: Boolean = false) {
+        releaseEngineLocked()
+
+        if (!keepForeground) {
+            exitForegroundLocked()
+            if (showStandbyIfEnabled) {
+                OnyxNotificationManager.showStandbyNotification(this)
+            } else {
+                OnyxNotificationManager.cancelAll(this)
+            }
         }
 
         TunnelController.setState(
@@ -391,13 +443,14 @@ class OnyxTunnelService : VpnService() {
         return file.absolutePath
     }
 
-    private fun hasGlobalIpv6OnActiveNetwork(): Boolean {
+    /** Null when there is no usable network to judge by. */
+    private fun hasGlobalIpv6OnActiveNetwork(): Boolean? {
         return try {
-            val cm = getSystemService(ConnectivityManager::class.java) ?: return false
-            val activeNet = cm.activeNetwork ?: return false
-            val caps = cm.getNetworkCapabilities(activeNet) ?: return false
-            if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)) return false
-            val lp = cm.getLinkProperties(activeNet) ?: return false
+            val cm = getSystemService(ConnectivityManager::class.java) ?: return null
+            val activeNet = cm.activeNetwork ?: return null
+            val caps = cm.getNetworkCapabilities(activeNet) ?: return null
+            if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)) return null
+            val lp = cm.getLinkProperties(activeNet) ?: return null
             lp.linkAddresses.any { linkAddr ->
                 val addr = linkAddr.address
                 if (addr is Inet6Address && !addr.isLoopbackAddress && !addr.isLinkLocalAddress && !addr.isSiteLocalAddress && !addr.isMulticastAddress) {
@@ -409,7 +462,25 @@ class OnyxTunnelService : VpnService() {
                 }
             }
         } catch (_: Exception) {
-            false
+            null
+        }
+    }
+
+    /**
+     * The tunnel's IPv6 route is fixed when it is created. Moving between an IPv6 mobile network
+     * and IPv4-only Wi-Fi would leave apps connecting to dead IPv6 addresses, so rebuild it.
+     */
+    private fun scheduleIpv6Recheck() {
+        ipv6RecheckJob?.cancel()
+        ipv6RecheckJob = serviceScope.launch {
+            delay(IPV6_RECHECK_DELAY_MS)
+            lifecycleMutex.withLock {
+                val hasIpv6 = hasGlobalIpv6OnActiveNetwork() ?: return@withLock
+                if (engineOwner === this@OnyxTunnelService && hasIpv6 != activeIpv6) {
+                    Log.i(TAG, "IPv6 availability changed to $hasIpv6, rebuilding tunnel")
+                    restartEngineLocked(settingsRepo.getSnapshot())
+                }
+            }
         }
     }
 
@@ -553,7 +624,8 @@ class OnyxTunnelService : VpnService() {
             .build()
         val cb = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
-                dohProxy?.clearCache()
+                dohProxy?.onNetworkChanged()
+                scheduleIpv6Recheck()
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP_MR1) {
                     try {
                         // Let Android track its validated default network seamlessly (never pin to a dead link)
@@ -561,6 +633,10 @@ class OnyxTunnelService : VpnService() {
                     } catch (_: Exception) {
                     }
                 }
+            }
+
+            override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
+                scheduleIpv6Recheck()
             }
 
             override fun onLost(network: Network) {
@@ -592,18 +668,18 @@ class OnyxTunnelService : VpnService() {
         statsJob?.cancel()
         statsJob = serviceScope.launch {
             while (isActive) {
-                // Zero-wakeup deep sleep while UI is hidden / screen is off (0% background CPU!)
+                // While the UI is hidden only check that the engines are alive, once a minute.
+                // This holds no wake lock, so it never wakes a sleeping phone.
                 if (!TunnelController.isUiVisible) {
-                    TunnelController.uiVisibleFlow.first { it }
+                    withTimeoutOrNull(HIDDEN_HEALTH_CHECK_MS) {
+                        TunnelController.uiVisibleFlow.first { it }
+                    }
                 }
                 if (!ByeDpiBridge.nativeIsRunning() || !HevTunnelBridge.TProxyIsRunning()) {
-                    Log.w(TAG, "Native engine stopped unexpectedly")
-                    lifecycleMutex.withLock {
-                        stopEngineLocked(showStandbyIfEnabled = activeSettings.showNotification)
-                    }
-                    stopSelf()
+                    serviceScope.launch { recoverFromEngineDeath() }
                     break
                 }
+                if (!TunnelController.isUiVisible) continue
                 val tunStats = try {
                     HevTunnelBridge.TProxyGetStats()
                 } catch (_: Exception) {
@@ -619,10 +695,12 @@ class OnyxTunnelService : VpnService() {
                 val rxBytes = tunStats.getOrElse(3) { 0L }
                 val dnsCount = maxOf(dpiStats.getOrElse(0) { 0L }, dohProxy?.queriesResolved ?: 0L)
                 val quicBlocked = dpiStats.getOrElse(1) { 0L }
+                val dnsFailing = dohProxy?.isFailing == true
 
                 TunnelController.updateState { current ->
                     if (current.status != TunnelStatus.CONNECTED) current
                     else current.copy(
+                        dnsFailing = dnsFailing,
                         stats = current.stats.copy(
                             txBytes = txBytes,
                             rxBytes = rxBytes,
@@ -639,6 +717,14 @@ class OnyxTunnelService : VpnService() {
 
     companion object {
         private const val TAG = "OnyxDPI-Service"
+        private const val HIDDEN_HEALTH_CHECK_MS = 60_000L
+        private const val MIN_UPTIME_FOR_RESTART_MS = 60_000L
+        private const val IPV6_RECHECK_DELAY_MS = 2_000L
+
+        // The native engines are process-wide, so the lock and their owner must be too
+        private val lifecycleMutex = Mutex()
+        private var engineOwner: OnyxTunnelService? = null
+
         private const val TUN_MTU = 1500
         private const val TUN_IPV4 = "198.18.0.1"
         private const val TUN_DNS_IPV4 = "198.18.0.2"

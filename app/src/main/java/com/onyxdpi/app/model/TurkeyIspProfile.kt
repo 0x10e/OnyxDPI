@@ -2,7 +2,7 @@ package com.onyxdpi.app.model
 
 /**
  * Proven Turkey ISP DPI bypass profiles mapped to native ByeDPI desync chains.
- * Each profile uses auto-detection (-A / -L3 / -T3) so blocked connections
+ * Each profile uses auto-detection (-A / -L3 / -T2) so blocked connections
  * automatically escalate to stronger desync techniques and cache the winner.
  */
 enum class TurkeyIspProfile(

@@ -2,6 +2,14 @@
 
 ## 2026-12-30
 
+- **v1.0.14 Cloudflare DNS and reliability fixes**
+  - **DNS:** Cloudflare is now the default, using only its own four addresses. The unencrypted Yandex fallback is gone, so lookups are never sent in clear text. Answers are now sent as soon as they are ready; before, each one could wait for the next query, which stalled pages for about 5 seconds. A silent server is overtaken after 0.5 seconds instead of stalling pages, "not found" answers are cached briefly, and the home screen warns when encrypted DNS stops responding.
+  - **Tunnel:** Android's always-on VPN setting now works. A crashed engine is noticed in the background and restarted once, then reported. Quick stop/start no longer ends the new session, and the tunnel is rebuilt when IPv6 appears or disappears after a network change.
+  - **Settings:** several quick changes cause one reconnect instead of one each. Custom arguments apply to the running tunnel with the new Apply button, and long options such as `--ip=` can no longer expose the local proxy.
+  - **Interface:** the website filter is translated into all 10 languages, rotation keeps the open tab and no longer restarts a stopped tunnel, text contrast and button sizes are better, and screen readers announce selected options. The notification's start button works without VPN permission, and the quick tile updates live.
+  - **Updates and builds:** a downloaded update must be a valid OnyxDPI package that is not older than the installed one. Release builds without the signing key are left unsigned instead of using the debug key.
+- Pushes and pull requests now run the unit tests and a debug build.
+- READMEs corrected: profile arguments, session limit, DNS behaviour, install permissions and the lwIP licence.
 - The GitHub profile is also refreshed when a release is published.
 
 ## 2026-12-13

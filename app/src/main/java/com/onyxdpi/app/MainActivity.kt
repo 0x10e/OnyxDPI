@@ -57,6 +57,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
@@ -121,6 +122,7 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var settingsRepo: SettingsRepository
     private val pendingOpenUpdates = mutableStateOf(false)
+    private val pendingAutoStart = mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -131,7 +133,10 @@ class MainActivity : ComponentActivity() {
         )
 
         settingsRepo = SettingsRepository(applicationContext)
-        val autoStartRequested = intent?.getBooleanExtra(EXTRA_AUTO_START, false) == true
+        // A recreated activity (rotation) keeps its old intent; only the first launch may act on it
+        if (savedInstanceState == null && intent?.getBooleanExtra(EXTRA_AUTO_START, false) == true) {
+            pendingAutoStart.value = true
+        }
         if (intent?.getBooleanExtra(EXTRA_OPEN_UPDATES, false) == true) {
             pendingOpenUpdates.value = true
         }
@@ -168,8 +173,8 @@ class MainActivity : ComponentActivity() {
                     val networkType by remember { NetworkMonitor.observeNetworkType(applicationContext) }
                         .collectAsStateWithLifecycle(initialValue = ActiveNetworkType.WIFI)
 
-                    var activeTab by remember { mutableStateOf(OnyxTab.HOME) }
-                    var showGuides by remember { mutableStateOf(false) }
+                    var activeTab by rememberSaveable { mutableStateOf(OnyxTab.HOME) }
+                    var showGuides by rememberSaveable { mutableStateOf(false) }
                     var isBatteryUnrestricted by remember {
                         mutableStateOf(DeviceGuideHelper.isIgnoringBatteryOptimizations(this))
                     }
@@ -181,7 +186,7 @@ class MainActivity : ComponentActivity() {
                     }
                     var showStartupPermDialog by remember { mutableStateOf(false) }
                     var runningPermSequence by remember { mutableStateOf(false) }
-                    var pendingStartAfterVpnConsent by remember { mutableStateOf(false) }
+                    var pendingStartAfterVpnConsent by rememberSaveable { mutableStateOf(false) }
 
                     var updateCheckResult by remember { mutableStateOf<UpdateCheckResult>(UpdateCheckResult.Idle) }
                     var apkDownloadState by remember { mutableStateOf<ApkDownloadState>(ApkDownloadState.Idle) }
@@ -374,9 +379,7 @@ class MainActivity : ComponentActivity() {
                     }
 
                     fun restartIfActive(showNotification: Boolean = settings.showNotification) {
-                        if (tunnelState.isRunning) {
-                            TunnelController.restartTunnel(this, showNotification)
-                        }
+                        TunnelController.restartIfRunning(this, showNotification)
                     }
 
                     fun runUpdateCheck(showPromptIfNew: Boolean) {
@@ -417,11 +420,9 @@ class MainActivity : ComponentActivity() {
                     fun runAutoSetup() {
                         scope.launch {
                             settingsRepo.setProfile(TurkeyIspProfile.AUTO_TURKEY)
-                            settingsRepo.setDohProvider(DohProvider.AUTO_FAILOVER)
+                            settingsRepo.setDohProvider(DohProvider.CLOUDFLARE)
                             settingsRepo.setBlockQuic(true)
-                            if (tunnelState.isRunning) {
-                                TunnelController.restartTunnel(this@MainActivity, settings.showNotification)
-                            }
+                            restartIfActive()
                         }
                         if (!DeviceGuideHelper.isIgnoringBatteryOptimizations(this)) {
                             launchBatteryPermissionRequest()
@@ -437,9 +438,7 @@ class MainActivity : ComponentActivity() {
                         if (!allGranted && !snap.startupPermissionsDismissed) {
                             showStartupPermDialog = true
                         }
-                        if (autoStartRequested && !tunnelState.isRunning) {
-                            requestStartTunnel(snap.showNotification)
-                        } else if (!tunnelState.isRunning && snap.showNotification) {
+                        if (!pendingAutoStart.value && !tunnelState.isRunning && snap.showNotification) {
                             OnyxNotificationManager.showStandbyNotification(this@MainActivity)
                         }
                         GitHubUpdateChecker.cleanCachedUpdates(this@MainActivity)
@@ -450,6 +449,17 @@ class MainActivity : ComponentActivity() {
                             )
                         ) {
                             runUpdateCheck(showPromptIfNew = true)
+                        }
+                    }
+
+                    val autoStartFlag by pendingAutoStart
+                    LaunchedEffect(autoStartFlag) {
+                        if (autoStartFlag) {
+                            val snap = settingsRepo.getSnapshot()
+                            pendingAutoStart.value = false
+                            if (!TunnelController.state.value.isRunning) {
+                                requestStartTunnel(snap.showNotification)
+                            }
                         }
                     }
 
@@ -724,7 +734,10 @@ class MainActivity : ComponentActivity() {
                                                     }
                                                 },
                                                 onSaveCustomArgs = { args ->
-                                                    scope.launch { settingsRepo.setCustomArgs(args) }
+                                                    scope.launch {
+                                                        settingsRepo.setCustomArgs(args)
+                                                        restartIfActive()
+                                                    }
                                                 },
                                                 onSelectDoh = { provider ->
                                                     scope.launch {
@@ -774,10 +787,8 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra(EXTRA_OPEN_UPDATES, false)) {
             pendingOpenUpdates.value = true
         }
-        if (intent.getBooleanExtra(EXTRA_AUTO_START, false) && !TunnelController.state.value.isRunning) {
-            if (TunnelController.hasVpnConsent(this)) {
-                TunnelController.startTunnel(this, showNotification = true)
-            }
+        if (intent.getBooleanExtra(EXTRA_AUTO_START, false)) {
+            pendingAutoStart.value = true
         }
     }
 

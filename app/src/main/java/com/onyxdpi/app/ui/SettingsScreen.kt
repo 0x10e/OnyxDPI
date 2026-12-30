@@ -13,12 +13,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -27,6 +29,8 @@ import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
@@ -35,13 +39,15 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -71,7 +77,7 @@ fun SettingsScreen(
     onToggleAutoCheckUpdates: (Boolean) -> Unit,
 ) {
     val s = LocalStrings.current
-    var customArgsDraft by remember(settings.customArgs) { mutableStateOf(settings.customArgs) }
+    var customArgsDraft by rememberSaveable(settings.customArgs) { mutableStateOf(settings.customArgs) }
 
     Column(
         modifier = Modifier
@@ -121,7 +127,8 @@ fun SettingsScreen(
                     Surface(
                         modifier = Modifier
                             .weight(1f)
-                            .clickable { onSelectTheme(mode) },
+                            .heightIn(min = 48.dp)
+                            .selectable(selected = selected, role = Role.RadioButton) { onSelectTheme(mode) },
                         shape = RoundedCornerShape(14.dp),
                         color = if (selected) OnyxColors.TextPrimary else OnyxColors.SurfaceCard,
                         border = BorderStroke(
@@ -162,14 +169,15 @@ fun SettingsScreen(
             ) {
                 FlowRow(
                     modifier = Modifier.padding(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     AppLanguage.entries.forEach { lang ->
                         val selected = settings.language == lang
                         val label = if (lang == AppLanguage.SYSTEM) s.languageSystem else lang.nativeName
                         Surface(
-                            modifier = Modifier.clickable { onSelectLanguage(lang) },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .selectable(selected = selected, role = Role.RadioButton) { onSelectLanguage(lang) },
                             shape = RoundedCornerShape(10.dp),
                             color = if (selected) OnyxColors.ActiveEmeraldDim else OnyxColors.SurfaceElevated,
                             border = BorderStroke(
@@ -203,7 +211,7 @@ fun SettingsScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { onSelectProfile(profile) }
+                                .selectable(selected = selected, role = Role.RadioButton) { onSelectProfile(profile) }
                                 .padding(horizontal = 16.dp, vertical = 13.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -251,10 +259,7 @@ fun SettingsScreen(
                         Spacer(modifier = Modifier.height(8.dp))
                         OutlinedTextField(
                             value = customArgsDraft,
-                            onValueChange = {
-                                customArgsDraft = it
-                                onSaveCustomArgs(it)
-                            },
+                            onValueChange = { customArgsDraft = it },
                             modifier = Modifier.fillMaxWidth(),
                             textStyle = TextStyle(
                                 fontFamily = FontFamily.Monospace,
@@ -278,6 +283,18 @@ fun SettingsScreen(
                             singleLine = false,
                             maxLines = 3
                         )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Button(
+                            onClick = { onSaveCustomArgs(customArgsDraft) },
+                            enabled = customArgsDraft != settings.customArgs,
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = OnyxColors.ActiveEmerald,
+                                contentColor = OnyxColors.OnAccent
+                            )
+                        ) {
+                            Text(s.applyBtn, fontWeight = FontWeight.SemiBold)
+                        }
                     }
                 }
             }
@@ -295,7 +312,7 @@ fun SettingsScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { onSelectDoh(provider) }
+                                .selectable(selected = selected, role = Role.RadioButton) { onSelectDoh(provider) }
                                 .padding(horizontal = 16.dp, vertical = 13.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -357,8 +374,8 @@ fun SettingsScreen(
                     )
                     HorizontalDivider(color = OnyxColors.BorderHairline, thickness = 1.dp)
                     SettingsSwitchRow(
-                        title = "Açılışta Güncelleme Kontrolü",
-                        subtitle = "Arka planda çalışmaz; açılışta günde en fazla 1 kez (12:00 sonrası) kontrol eder",
+                        title = s.autoUpdateTitle,
+                        subtitle = s.autoUpdateSub,
                         checked = settings.autoCheckUpdates,
                         onCheckedChange = onToggleAutoCheckUpdates
                     )

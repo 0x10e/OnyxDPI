@@ -219,7 +219,7 @@ fun UpdatesScreen(
                                     )
                                     Spacer(modifier = Modifier.width(10.dp))
                                     Text(
-                                        text = "Uygulama içi güncelleme iznini aç — dönünce otomatik başlayacak...",
+                                        text = s.updateAllowInstall,
                                         fontSize = 12.sp,
                                         color = OnyxColors.ConnectingAmber
                                     )

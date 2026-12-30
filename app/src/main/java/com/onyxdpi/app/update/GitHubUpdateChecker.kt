@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import androidx.core.content.pm.PackageInfoCompat
 import com.onyxdpi.app.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -225,6 +226,12 @@ object GitHubUpdateChecker {
         // Step 1: Single download into private cacheDir/updates (zero external storage / browser)
         val cachedApk = downloadToPrivateCache(activity, release, onProgress) ?: return@withContext false
 
+        if (!isOnyxUpdate(activity, cachedApk)) {
+            cachedApk.delete()
+            onProgress(ApkDownloadState.Failed("Güncelleme paketi doğrulanamadı."))
+            return@withContext false
+        }
+
         // Step 2: Try rootless PackageInstaller.Session
         SelfUpdateReceiver.clearOutcome()
         onProgress(ApkDownloadState.Installing)
@@ -273,6 +280,16 @@ object GitHubUpdateChecker {
             onProgress(ApkDownloadState.Failed("Sistem güncelleme penceresi açılamadı. Tekrar dene."))
         }
         opened
+    }
+
+    /**
+     * Rejects corrupt files, other packages and downgrades. The signing key needs no check here:
+     * Android refuses an update of the same package signed with a different key.
+     */
+    private fun isOnyxUpdate(context: Context, apkFile: File): Boolean {
+        val info = context.packageManager.getPackageArchiveInfo(apkFile.absolutePath, 0) ?: return false
+        return info.packageName == context.packageName &&
+            PackageInfoCompat.getLongVersionCode(info) >= BuildConfig.VERSION_CODE
     }
 
     private fun commitPackageInstallerSession(context: Context, apkFile: File): Boolean {

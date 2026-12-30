@@ -6,6 +6,10 @@ package com.onyxdpi.app.dns
  */
 object DnsPacketParser {
 
+    private const val RCODE_NXDOMAIN = 3
+    private const val TYPE_SOA = 6
+    private const val MAX_NEGATIVE_TTL_SECONDS = 60L
+
     data class QueryKey(
         val domain: String,
         val qType: Int,
@@ -58,7 +62,8 @@ object DnsPacketParser {
 
     /**
      * Parses the minimum answer TTL in seconds from a DNS response packet,
-     * clamped to [minTtlSeconds, maxTtlSeconds].
+     * clamped to [minTtlSeconds, maxTtlSeconds]. "No such name" and "no record of this type"
+     * answers use the SOA negative TTL (RFC 2308), capped at [MAX_NEGATIVE_TTL_SECONDS].
      */
     fun extractMinTtlSeconds(
         response: ByteArray,
@@ -67,11 +72,11 @@ object DnsPacketParser {
     ): Long {
         if (response.size < 12) return minTtlSeconds
         val rcode = response[3].toInt() and 0x0F
-        if (rcode != 0) return 0L // Don't cache NXDOMAIN / SERVFAIL
+        if (rcode != 0 && rcode != RCODE_NXDOMAIN) return 0L // Don't cache SERVFAIL and friends
 
         val qdCount = ((response[4].toInt() and 0xFF) shl 8) or (response[5].toInt() and 0xFF)
         val anCount = ((response[6].toInt() and 0xFF) shl 8) or (response[7].toInt() and 0xFF)
-        if (anCount == 0) return 0L
+        if (anCount == 0 || rcode == RCODE_NXDOMAIN) return negativeTtlSeconds(response, qdCount, anCount)
 
         var pos = 12
         repeat(qdCount) {
@@ -106,6 +111,35 @@ object DnsPacketParser {
             minTtl.coerceIn(minTtlSeconds, maxTtlSeconds)
         }
     }
+
+    private fun negativeTtlSeconds(response: ByteArray, qdCount: Int, anCount: Int): Long {
+        val nsCount = readU16(response, 8)
+        var pos = 12
+        repeat(qdCount) {
+            pos = skipName(response, pos)
+            if (pos < 0 || pos + 4 > response.size) return 0L
+            pos += 4
+        }
+        repeat(anCount + nsCount) { index ->
+            pos = skipName(response, pos)
+            if (pos < 0 || pos + 10 > response.size) return 0L
+            val rdLength = readU16(response, pos + 8)
+            val end = pos + 10 + rdLength
+            if (end > response.size) return 0L
+            if (index >= anCount && readU16(response, pos) == TYPE_SOA && rdLength >= 22) {
+                // The SOA MINIMUM field is the last 4 bytes of its data
+                return minOf(readU32(response, pos + 4), readU32(response, end - 4), MAX_NEGATIVE_TTL_SECONDS)
+            }
+            pos = end
+        }
+        return 0L
+    }
+
+    private fun readU16(packet: ByteArray, pos: Int): Int =
+        ((packet[pos].toInt() and 0xFF) shl 8) or (packet[pos + 1].toInt() and 0xFF)
+
+    private fun readU32(packet: ByteArray, pos: Int): Long =
+        (readU16(packet, pos).toLong() shl 16) or readU16(packet, pos + 2).toLong()
 
     /**
      * Builds a minimal SERVFAIL DNS response matching the request header and question.

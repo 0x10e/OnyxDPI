@@ -20,6 +20,8 @@ data class TunnelState(
     val activeProfile: TurkeyIspProfile = TurkeyIspProfile.AUTO_TURKEY,
     val stats: TunnelStats = TunnelStats(),
     val errorMessage: String? = null,
+    /** True while encrypted DNS lookups keep failing on every endpoint. */
+    val dnsFailing: Boolean = false,
 ) {
     val isRunning: Boolean
         get() = status == TunnelStatus.CONNECTED || status == TunnelStatus.CONNECTING

@@ -111,7 +111,7 @@ object OnyxNotificationManager {
             .build()
     }
 
-    fun showStandbyNotification(context: Context) {
+    fun showStandbyNotification(context: Context, stoppedUnexpectedly: Boolean = false) {
         if (!hasNotificationPermission(context)) return
         ensureChannel(context)
 
@@ -124,19 +124,35 @@ object OnyxNotificationManager {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val startIntent = PendingIntent.getBroadcast(
-            context,
-            21,
-            Intent(context, NotificationActionReceiver::class.java).apply {
-                action = NotificationActionReceiver.ACTION_START_FROM_NOTIFICATION
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
+        val startIntent = if (TunnelController.hasVpnConsent(context)) {
+            PendingIntent.getBroadcast(
+                context,
+                21,
+                Intent(context, NotificationActionReceiver::class.java).apply {
+                    action = NotificationActionReceiver.ACTION_START_FROM_NOTIFICATION
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        } else {
+            // Android 12+ blocks a receiver from opening the app, so ask for VPN consent directly
+            PendingIntent.getActivity(
+                context,
+                22,
+                Intent(context, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    putExtra(MainActivity.EXTRA_AUTO_START, true)
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_onyx_shield)
-            .setContentTitle("OnyxDPI · Kapalı")
-            .setContentText("Bildirimden tek dokunuşla DPI aşımını başlat")
+            .setContentTitle(if (stoppedUnexpectedly) "OnyxDPI · Bağlantı kesildi" else "OnyxDPI · Kapalı")
+            .setContentText(
+                if (stoppedUnexpectedly) "Koruma beklenmedik şekilde durdu. Yeniden başlatmak için dokun."
+                else "Bildirimden tek dokunuşla DPI aşımını başlat"
+            )
             .setContentIntent(openAppIntent)
             .setOngoing(false)
             .setSilent(true)

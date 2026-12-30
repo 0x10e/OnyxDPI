@@ -67,5 +67,9 @@ class PublicRouteAndDomainTest {
 
         val all = DomainHelper.applyWebsiteFilterToArgs(base, WebsiteFilterMode.ALL_SITES, path, domains)
         assertEquals(base, all)
+
+        // A value written apart from its option must stay next to it
+        val spaced = DomainHelper.applyWebsiteFilterToArgs("-L 3 -T 2 -s1 -An", WebsiteFilterMode.EXCLUDE_LISTED, path, domains)
+        assertEquals("-L 3 -T 2 -H $path -An -s1 -An", spaced)
     }
 }

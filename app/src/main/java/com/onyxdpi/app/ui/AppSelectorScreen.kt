@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -42,6 +44,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -49,6 +52,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +60,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -83,13 +88,13 @@ fun AppSelectorScreen(
 ) {
     val context = LocalContext.current
     val s = LocalStrings.current
-    var activeSection by remember { mutableIntStateOf(0) } // 0 = Apps, 1 = Websites
+    var activeSection by rememberSaveable { mutableIntStateOf(0) } // 0 = Apps, 1 = Websites
     var apps by remember { mutableStateOf<List<InstalledAppItem>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
-    var query by remember { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
 
-    var websiteInput by remember { mutableStateOf("") }
-    var websiteInputError by remember { mutableStateOf<String?>(null) }
+    var websiteInput by rememberSaveable { mutableStateOf("") }
+    var websiteInputInvalid by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         apps = InstalledAppsProvider.loadInstalledApps(context)
@@ -112,9 +117,9 @@ fun AppSelectorScreen(
         val rawTokens = websiteInput.split(",", ";", " ", "\n").filter { it.isNotBlank() }
         val normalized = rawTokens.mapNotNull { DomainHelper.normalizeDomain(it) }
         if (normalized.isEmpty()) {
-            websiteInputError = "Geçerli bir alan adı yaz (ör. discord.com veya roblox.com)"
+            websiteInputInvalid = true
         } else {
-            websiteInputError = null
+            websiteInputInvalid = false
             if (settings.websiteFilterMode == WebsiteFilterMode.ALL_SITES) {
                 onChangeWebsiteFilterMode(WebsiteFilterMode.ONLY_LISTED)
             }
@@ -137,16 +142,24 @@ fun AppSelectorScreen(
                 .padding(horizontal = 20.dp, vertical = 14.dp)
         ) {
             Text(
-                text = if (activeSection == 0) s.appsTitle else "Web Siteleri",
+                text = if (activeSection == 0) s.appsTitle else s.websitesTitle,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = OnyxColors.TextPrimary
             )
             Text(
                 text = if (activeSection == 0) {
-                    settings.appFilterMode.description
+                    when (settings.appFilterMode) {
+                        AppFilterMode.ALL_APPS -> s.appModeAllDesc
+                        AppFilterMode.ONLY_SELECTED -> s.appModeOnlyDesc
+                        AppFilterMode.EXCLUDE_SELECTED -> s.appModeExcludeDesc
+                    }
                 } else {
-                    settings.websiteFilterMode.description
+                    when (settings.websiteFilterMode) {
+                        WebsiteFilterMode.ALL_SITES -> s.siteModeAllDesc
+                        WebsiteFilterMode.ONLY_LISTED -> s.siteModeOnlyDesc
+                        WebsiteFilterMode.EXCLUDE_LISTED -> s.siteModeExcludeDesc
+                    }
                 },
                 fontSize = 12.sp,
                 color = OnyxColors.TextMuted
@@ -168,15 +181,16 @@ fun AppSelectorScreen(
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     val sections = listOf(
-                        "Uygulamalar",
-                        if (sortedWebsites.isEmpty()) "Web Siteleri" else "Web Siteleri (${sortedWebsites.size})"
+                        s.tabApps,
+                        if (sortedWebsites.isEmpty()) s.websitesTitle else "${s.websitesTitle} (${sortedWebsites.size})"
                     )
                     sections.forEachIndexed { idx, label ->
                         val selected = activeSection == idx
                         Surface(
                             modifier = Modifier
                                 .weight(1f)
-                                .clickable { activeSection = idx },
+                                .heightIn(min = 48.dp)
+                                .selectable(selected = selected, role = Role.Tab) { activeSection = idx },
                             shape = RoundedCornerShape(10.dp),
                             color = if (selected) OnyxColors.ActiveEmeraldDim else OnyxColors.SurfaceCard,
                             border = if (selected) {
@@ -217,7 +231,8 @@ fun AppSelectorScreen(
                     Surface(
                         modifier = Modifier
                             .weight(1f)
-                            .clickable { onChangeFilterMode(mode) },
+                            .heightIn(min = 48.dp)
+                            .selectable(selected = selected, role = Role.RadioButton) { onChangeFilterMode(mode) },
                         shape = RoundedCornerShape(12.dp),
                         color = if (selected) OnyxColors.TextPrimary else OnyxColors.SurfaceCard,
                         border = BorderStroke(
@@ -447,7 +462,8 @@ fun AppSelectorScreen(
                     Surface(
                         modifier = Modifier
                             .weight(1f)
-                            .clickable { onChangeWebsiteFilterMode(mode) },
+                            .heightIn(min = 48.dp)
+                            .selectable(selected = selected, role = Role.RadioButton) { onChangeWebsiteFilterMode(mode) },
                         shape = RoundedCornerShape(12.dp),
                         color = if (selected) OnyxColors.TextPrimary else OnyxColors.SurfaceCard,
                         border = BorderStroke(
@@ -462,7 +478,7 @@ fun AppSelectorScreen(
                             Text(
                                 text = when (mode) {
                                     WebsiteFilterMode.ALL_SITES -> s.modeAll
-                                    WebsiteFilterMode.ONLY_LISTED -> "Sadece Ekli"
+                                    WebsiteFilterMode.ONLY_LISTED -> s.modeOnlyListed
                                     WebsiteFilterMode.EXCLUDE_LISTED -> s.modeExclude
                                 },
                                 fontSize = 12.sp,
@@ -490,12 +506,12 @@ fun AppSelectorScreen(
                     value = websiteInput,
                     onValueChange = {
                         websiteInput = it
-                        websiteInputError = null
+                        websiteInputInvalid = false
                     },
                     modifier = Modifier.weight(1f),
                     placeholder = {
                         Text(
-                            text = "Site ekle (ör. discord.com)",
+                            text = s.siteInputHint,
                             color = OnyxColors.TextMuted,
                             fontSize = 13.5.sp
                         )
@@ -533,15 +549,15 @@ fun AppSelectorScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Add,
-                        contentDescription = "Ekle",
+                        contentDescription = s.siteAdd,
                         modifier = Modifier.size(20.dp)
                     )
                 }
             }
 
-            if (websiteInputError != null) {
+            if (websiteInputInvalid) {
                 Text(
-                    text = websiteInputError.orEmpty(),
+                    text = s.siteInputError,
                     fontSize = 11.5.sp,
                     color = OnyxColors.ErrorRed,
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp)
@@ -563,7 +579,7 @@ fun AppSelectorScreen(
             ) {
                 presets.forEach { preset ->
                     Surface(
-                        modifier = Modifier.clickable {
+                        modifier = Modifier.minimumInteractiveComponentSize().clickable {
                             if (settings.websiteFilterMode == WebsiteFilterMode.ALL_SITES) {
                                 onChangeWebsiteFilterMode(WebsiteFilterMode.ONLY_LISTED)
                             }
@@ -602,9 +618,9 @@ fun AppSelectorScreen(
                         ) {
                             Text(
                                 text = if (settings.websiteFilterMode == WebsiteFilterMode.ALL_SITES) {
-                                    "Tüm Web Siteleri Koruma Altında"
+                                    s.sitesAllTitle
                                 } else {
-                                    "Henüz Site Eklenmedi"
+                                    s.sitesEmptyTitle
                                 },
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -612,7 +628,7 @@ fun AppSelectorScreen(
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                text = "Yukarıdan site adı (ör. discord.com, roblox.com) yazabilir veya hızlı butonlarla ekleyebilirsin. 'Sadece Ekli' modunda diğer tüm siteler 100% dokunulmadan doğrudan açılır.",
+                                text = s.sitesEmptyBody,
                                 fontSize = 12.5.sp,
                                 color = OnyxColors.TextSecondary
                             )
@@ -660,9 +676,9 @@ fun AppSelectorScreen(
                                 )
                                 Text(
                                     text = if (settings.websiteFilterMode == WebsiteFilterMode.EXCLUDE_LISTED) {
-                                        "DPI aşımından hariç (doğrudan bağlantı)"
+                                        s.siteRowExcluded
                                     } else {
-                                        "Alt alan adları dahil DPI aşımı aktif"
+                                        s.siteRowActive
                                     },
                                     fontSize = 11.sp,
                                     color = OnyxColors.TextMuted
@@ -671,7 +687,7 @@ fun AppSelectorScreen(
                             IconButton(onClick = { onRemoveWebsite(domain) }) {
                                 Icon(
                                     imageVector = Icons.Rounded.Close,
-                                    contentDescription = "Sil",
+                                    contentDescription = s.siteRemove,
                                     tint = OnyxColors.TextMuted,
                                     modifier = Modifier.size(18.dp)
                                 )

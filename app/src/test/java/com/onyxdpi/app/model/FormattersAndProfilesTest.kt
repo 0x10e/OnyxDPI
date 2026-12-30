@@ -19,6 +19,14 @@ class FormattersAndProfilesTest {
     }
 
     @Test
+    fun cloudflareIsTheDefaultAndNeverUsesAnotherProvider() {
+        assertEquals(DohProvider.CLOUDFLARE, OnyxSettings().dohProvider)
+        assertEquals(DohProvider.CLOUDFLARE, DohProvider.fromId(null))
+        val cloudflareIps = setOf("1.1.1.1", "1.0.0.1", "162.159.36.1", "162.159.46.1")
+        assertEquals(cloudflareIps, DohProvider.CLOUDFLARE.endpoints.map { java.net.URI(it).host }.toSet())
+    }
+
+    @Test
     fun formattersRenderBytesAndDurationCleanly() {
         assertEquals("512 B", Formatters.formatBytes(512))
         assertEquals("1.5 KB", Formatters.formatBytes(1536))

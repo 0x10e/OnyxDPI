@@ -9,9 +9,16 @@ import android.service.quicksettings.TileService
 import androidx.core.content.ContextCompat
 import com.onyxdpi.app.model.TunnelState
 import com.onyxdpi.app.model.TunnelStatus
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 /**
  * Process-wide reactive controller shared across UI, VpnService, Notification actions,
@@ -21,6 +28,12 @@ object TunnelController {
 
     private val _state = MutableStateFlow(TunnelState())
     val state: StateFlow<TunnelState> = _state.asStateFlow()
+
+    private const val RESTART_DEBOUNCE_MS = 900L
+    private val restartScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    @Volatile
+    private var pendingRestart: Job? = null
 
     private val _uiVisible = MutableStateFlow(false)
     val uiVisibleFlow: StateFlow<Boolean> = _uiVisible.asStateFlow()
@@ -33,7 +46,7 @@ object TunnelController {
     }
 
     internal fun updateState(transform: (TunnelState) -> TunnelState) {
-        _state.value = transform(_state.value)
+        _state.update(transform)
     }
 
     internal fun setState(newState: TunnelState) {
@@ -53,6 +66,7 @@ object TunnelController {
     }
 
     fun stopTunnel(context: Context) {
+        pendingRestart?.cancel()
         val intent = Intent(context, OnyxTunnelService::class.java).apply {
             action = OnyxTunnelService.ACTION_STOP
         }
@@ -65,7 +79,20 @@ object TunnelController {
         }
     }
 
-    fun restartTunnel(context: Context, showNotification: Boolean) {
+    /**
+     * Applies changed settings to a running tunnel. Quick successive changes (ticking several
+     * apps) are merged into one restart so connections drop only once.
+     */
+    fun restartIfRunning(context: Context, showNotification: Boolean) {
+        val appContext = context.applicationContext
+        pendingRestart?.cancel()
+        pendingRestart = restartScope.launch {
+            delay(RESTART_DEBOUNCE_MS)
+            if (_state.value.isRunning) restartTunnel(appContext, showNotification)
+        }
+    }
+
+    private fun restartTunnel(context: Context, showNotification: Boolean) {
         val intent = Intent(context, OnyxTunnelService::class.java).apply {
             action = OnyxTunnelService.ACTION_RESTART
             putExtra(OnyxTunnelService.EXTRA_SHOW_NOTIFICATION, showNotification)

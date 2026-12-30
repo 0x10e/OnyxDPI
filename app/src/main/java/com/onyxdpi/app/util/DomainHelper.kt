@@ -92,17 +92,7 @@ object DomainHelper {
             WebsiteFilterMode.EXCLUDE_LISTED -> {
                 // Separate global options (-L*, -T*, -c*, etc.) before Group 0, then put
                 // Group 0 = `-H <path>` (direct pass-through), Group 1+ = `-An <desync groups>`
-                val globalTokens = mutableListOf<String>()
-                val groupTokens = mutableListOf<String>()
-                var inGroups = false
-                for (tok in tokens) {
-                    if (!inGroups && isGlobalOnlyOption(tok)) {
-                        globalTokens.add(tok)
-                    } else {
-                        inGroups = true
-                        groupTokens.add(tok)
-                    }
-                }
+                val (globalTokens, groupTokens) = splitGlobalOptions(tokens)
                 buildList {
                     addAll(globalTokens)
                     add("-H")
@@ -115,17 +105,7 @@ object DomainHelper {
             WebsiteFilterMode.ONLY_LISTED -> {
                 // Inject `-H <path>` into each desync group so ONLY listed domains are desynced,
                 // and terminate with an unrestricted `-An` pass-through group for every other site.
-                val globalTokens = mutableListOf<String>()
-                val rest = mutableListOf<String>()
-                var inGroups = false
-                for (tok in tokens) {
-                    if (!inGroups && isGlobalOnlyOption(tok)) {
-                        globalTokens.add(tok)
-                    } else {
-                        inGroups = true
-                        rest.add(tok)
-                    }
-                }
+                val (globalTokens, rest) = splitGlobalOptions(tokens)
 
                 // Split rest into groups separated by `-A...` tokens
                 val out = mutableListOf<String>()
@@ -164,6 +144,16 @@ object DomainHelper {
                 out.joinToString(" ")
             }
         }
+    }
+
+    /** Separates leading global options, keeping a value written apart ("-T 2") with its option. */
+    private fun splitGlobalOptions(tokens: List<String>): Pair<List<String>, List<String>> {
+        var end = 0
+        while (end < tokens.size && isGlobalOnlyOption(tokens[end])) {
+            end += if (tokens[end] == "-L" || tokens[end] == "-T") 2 else 1
+        }
+        end = end.coerceAtMost(tokens.size)
+        return tokens.subList(0, end) to tokens.subList(end, tokens.size)
     }
 
     private fun isGlobalOnlyOption(token: String): Boolean {

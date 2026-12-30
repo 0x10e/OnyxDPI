@@ -3,7 +3,7 @@ package com.onyxdpi.app.model
 data class OnyxSettings(
     val profile: TurkeyIspProfile = TurkeyIspProfile.AUTO_TURKEY,
     val customArgs: String = TurkeyIspProfile.CLASSIC_TR.defaultArgs,
-    val dohProvider: DohProvider = DohProvider.AUTO_FAILOVER,
+    val dohProvider: DohProvider = DohProvider.CLOUDFLARE,
     val showNotification: Boolean = true,
     val blockQuic: Boolean = true,
     val autoStartOnBoot: Boolean = false,

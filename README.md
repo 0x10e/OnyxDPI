@@ -37,7 +37,7 @@ Uygulama, Android'in yerel `VpnService` (TUN) arayüzünü yalnızca paketleri c
 
 - **Sıfır hız kaybı, sıfır ping artışı ve ekstra veri tüketimi yok** — Video, Discord sesli aramaları ve indirmeler ekstra tünel başlığı eklenmeden doğrudan akar.
 - **Geniş Android Sürüm Desteği** — **Android 8.0 / 9.0 (Pie) ve üzeri tüm sürümler** (Android 9, 10, 11, 12, 13, 14, 15, 16 ve 17 · API 26–37) ile 16 KB sayfa boyutu destekli tam uyumluluk.
-- **Telefonu Yormayan Mimari** — Arka planda `%0` GPU çizimi, 15 saniyelik derin uyku sağlık kontrolü, sınırlandırılmış native RAM tamponları (`max-session-count: 160`) ve LRU ikon önbelleği (`onTrimMemory` destekli).
+- **Telefonu Yormayan Mimari** — Arka planda `%0` GPU çizimi, ekran kapalıyken telefonu uyandırmayan sağlık kontrolü, sınırlandırılmış native RAM tamponları (`max-session-count: 512`) ve LRU ikon önbelleği (`onTrimMemory` destekli).
 - **Root Gerektirmez** — Samsung OneUI, Xiaomi HyperOS/MIUI ve diğer tüm Android cihazlarda tek dokunuşla çalışır.
 
 ---
@@ -62,7 +62,7 @@ Uygulama, Android'in yerel `VpnService` (TUN) arayüzünü yalnızca paketleri c
   - **Güncelleme** sekmesinden sürüm geçmişini inceleyip yeni APK'yı uygulama içinden indirip kurabilirsin.
 - **Akıllı İlk Kurulum İzinleri**: Gerekli izinleri yalnızca ilk kurulumda sırayla ister; onaylandığında bir daha sormaz.
 - **Esnek Bildirim & Hızlı Ayarlar**: Ana ekrandan bildirim gösterimini açıp kapatabilir, bildirimden tek tuşla **Başlat / Kapat** yapabilir veya üst paneldeki **Hızlı Ayarlar (Quick Tile)** kutucuğunu kullanabilirsin.
-- **Türkiye ISS Hazır Profilleri & Şifreli DoH DNS**: Türk Telekom, Superonline, Turkcell, Vodafone, TurkNet ve Kablonet için hazır kademeli profiller; tüm UDP/53 sorgularını otomatik yakalayan IP-SAN şifreli DoH (`Cloudflare`, `AdGuard`, `Google`, `Quad9` + `77.88.88.8:1253` acil yedek) ve QUIC (UDP/443) engelleme.
+- **Türkiye ISS Hazır Profilleri & Şifreli DoH DNS**: Türk Telekom, Superonline, Turkcell, Vodafone, TurkNet ve Kablonet için hazır kademeli profiller; tüm UDP/53 sorgularını otomatik yakalayan IP-SAN şifreli DoH (varsayılan `Cloudflare`; isteğe bağlı `AdGuard`, `Google`, `Quad9`; şifresiz yedek yoktur) ve QUIC (UDP/443) engelleme.
 - **Gerçek İkonlu Uygulama Seçici**: Yüklü uygulamaların gerçek simgelerini gösterir; *Tümü*, *Sadece Seçili* (tek tık **Discord ve Tarayıcılar** şablonu) veya *Hariç Tut* (bankacılık/oyunlar etkilenmeden).
 - **Otomatik Marka Tespiti (Samsung / Xiaomi / Diğer)**: Cihaz markasını otomatik tanır; tanınmayan markalarda hızlı seçim sunarak doğru pil ve arka plan ayarlarına yönlendirir.
 
@@ -78,7 +78,7 @@ flowchart LR
 
     BYE -- "TCP / TLS (443, 80)\nSplit · Disorder · OOB · Fake TTL · TLSRec" --> NET["Gerçek İnternet\n(Wi-Fi / 4.5G / 5G)"]
     BYE -- "UDP/53 Yakalama\n(Orijinal DNS Adresi Korunur)" --> DOH["LocalDohProxy\n(IP-SAN HTTPS DoH + Önbellek)"]
-    DOH -- "Şifreli TLS/443\n(1.1.1.1 / 94.140.14.14 / 8.8.8.8)" --> NET
+    DOH -- "Şifreli TLS/443\n(Varsayılan: Cloudflare 1.1.1.1 / 1.0.0.1)" --> NET
     BYE -- "UDP/443 (QUIC)\n(TCP/443 Fallback)" --> DROP["QUIC Engelleme"]
     BYE -- "Yüksek UDP Portları\n(Discord Ses, WebRTC, Oyun)" --> NET
 ```
@@ -89,10 +89,10 @@ flowchart LR
 
 | Profil | Hedef Ağlar | ByeDPI Parametre Zinciri |
 | :--- | :--- | :--- |
-| **Otomatik · Tüm Türkiye** *(Varsayılan)* | Türk Telekom, Superonline, Turkcell, Vodafone, TurkNet | `-L3 -T3 -s1 -r1+s -Mh,d,r -At,r,s -d2 -r1+s -At,r,s -o1+s -r1+s -At,r,s -f-1 -t5 -r1+s -An` |
-| **Türk Telekom / TT Mobil** | Türk Telekom Fiber/VDSL ve TT Mobil | `-L3 -T3 -s1 -r1+s -Mh,d,r -At,r -d1 -r1+s -At,r -f-1 -t5 -r1+s -An` |
-| **Superonline / Turkcell** | Superonline Fiber ve Turkcell 4.5G/5G | `-L3 -T3 -r1+s -s1 -At,r,s -o1+s -r1+s -At,r,s -q1 -r1+s -At,r,s -f-1 -t4 -r1+s -d2 -At,r,s -An` |
-| **Vodafone / TurkNet / Kablonet** | Vodafone, TurkNet, Kablonet | `-L3 -T3 -s1+s -r1+s -Mh,d,r -At,r -d2 -r1+s -An` |
+| **Otomatik · Tüm Türkiye** *(Varsayılan)* | Türk Telekom, Superonline, Turkcell, Vodafone, TurkNet | `-L3 -T2 -s1 -At,r,s -d2 -r1+s -At,r,s -f-1 -t5 -r1+s -At,r,s -o1+s -r1+s -An` |
+| **Türk Telekom / TT Mobil** | Türk Telekom Fiber/VDSL ve TT Mobil | `-L3 -T2 -s1 -At,r,s -d1 -r1+s -At,r,s -f-1 -t5 -r1+s -An` |
+| **Superonline / Turkcell** | Superonline Fiber ve Turkcell 4.5G/5G | `-L3 -T2 -s1 -r1+s -At,r,s -f-1 -t4 -r1+s -At,r,s -o1+s -r1+s -At,r,s -d2 -r1+s -An` |
+| **Vodafone / TurkNet / Kablonet** | Vodafone, TurkNet, Kablonet | `-L3 -T2 -s1+s -At,r,s -d2 -r1+s -An` |
 | **Klasik TR Profili** | Genel uyumlu Türkiye yapılandırması | `-s1 -At -d2 -At -f-1 -r1+s -An` |
 | **Özel Komut Satırı** | İleri düzey kullanıcılar | Kullanıcı tanımlı `ByeDPI` argümanları |
 
@@ -106,6 +106,7 @@ flowchart LR
 > **Google Play Protect Uyarısı Neden Çıkabilir?**
 > OnyxDPI tamamen açık kaynaklıdır ve ücretli Google Play mağazası yerine doğrudan GitHub üzerinden ücretsiz dağıtılır. Google Play dışından kurulan tüm açık kaynak uygulamalar gibi Android kurulum sırasında *"Bilinmeyen uygulama / Güvenli olmayabilir"* uyarısı gösterebilir.
 > - Uygulama geniş `QUERY_ALL_PACKAGES` izni yerine kısıtlı `<queries>` kapsamı kullanır, root istemez ve veri toplamaz.
+> - `REQUEST_INSTALL_PACKAGES` ve `UPDATE_PACKAGES_WITHOUT_USER_ACTION` izinleri yalnızca uygulamanın kendi güncellemesini kurması içindir; Play Protect uyarısını tetikleyebilir.
 > - Kurulum penceresinde **Diğer ayrıntılar → Yine de yükle** adımıyla güvenle kurabilir veya kaynak kodu inceleyip kendi APK'nı aşağıdan derleyebilirsin.
 
 ---
@@ -127,9 +128,12 @@ $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 ./gradlew testDebugUnitTest assembleRelease
 ```
 
+Sürüm imza anahtarı (`ONYX_KEYSTORE_PATH`, `ONYX_KEYSTORE_PASSWORD`, `ONYX_KEY_ALIAS`, `ONYX_KEY_PASSWORD`) tanımlı değilse `assembleRelease` imzasız APK üretir. Denemek için `assembleDebug` kullan.
+
 ---
 
 ## Açık Kaynak Bileşenler
 
 - **[ByeDPI (ciadpi)](https://github.com/hufrea/byedpi)** — MIT Lisansı
-- **[hev-socks5-tunnel](https://github.com/heiher/hev-socks5-tunnel)** (`lwIP`, `hev-task-system`, `libyaml`) — MIT Lisansı
+- **[hev-socks5-tunnel](https://github.com/heiher/hev-socks5-tunnel)** (`hev-task-system`, `libyaml`) — MIT Lisansı
+- **lwIP** — BSD Lisansı

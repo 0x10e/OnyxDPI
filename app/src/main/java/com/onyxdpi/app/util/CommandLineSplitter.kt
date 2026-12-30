@@ -57,6 +57,10 @@ object CommandLineSplitter {
         return tokens
     }
 
+    /** getopt_long also accepts unambiguous prefixes such as --po for --port. */
+    private fun isReservedLongOption(name: String): Boolean =
+        name == "--ip" || (name.length >= 4 && ("--port".startsWith(name) || "--pidfile".startsWith(name)))
+
     /**
      * Builds the final native argv array for ByeDPI bound to loopback [host]:[port],
      * stripping any conflicting listen/daemon flags supplied by custom user args.
@@ -79,6 +83,10 @@ object CommandLineSplitter {
                 }
                 token.startsWith("-i") && token.length > 2 -> idx += 1
                 token.startsWith("-p") && token.length > 2 -> idx += 1
+                token.startsWith("-w") && token.length > 2 -> idx += 1
+                isReservedLongOption(token.substringBefore('=')) -> {
+                    idx += if ('=' in token) 1 else 2
+                }
                 token == "-D" || token == "--daemon" ||
                     token == "-E" || token == "--transparent" ||
                     token == "-h" || token == "--help" ||

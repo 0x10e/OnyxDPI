@@ -78,6 +78,33 @@ class DnsPacketParserTest {
         assertEquals(120L, ttl)
     }
 
+    /** Response without answers and with one SOA record in the authority section. */
+    private fun negativeResponse(rcode: Int, recordTtl: Int, soaMinimum: Int): ByteArray {
+        val head = buildDnsQuery(0x0042, "missing.example")
+        head[2] = 0x81.toByte()
+        head[3] = (0x80 or rcode).toByte()
+        head[9] = 1 // NSCOUNT=1
+        fun u32(v: Int) = byteArrayOf((v shr 24).toByte(), (v shr 16).toByte(), (v shr 8).toByte(), v.toByte())
+        val rdata = byteArrayOf(0, 0) + ByteArray(16) + u32(soaMinimum) // root MNAME, RNAME, 4 numbers, MINIMUM
+        return head + byteArrayOf(0, 0, 6, 0, 1) + u32(recordTtl) + byteArrayOf(0, rdata.size.toByte()) + rdata
+    }
+
+    @Test
+    fun negativeAnswersUseTheSoaTtlCappedAtOneMinute() {
+        assertEquals(20L, DnsPacketParser.extractMinTtlSeconds(negativeResponse(3, recordTtl = 900, soaMinimum = 20)))
+        assertEquals(15L, DnsPacketParser.extractMinTtlSeconds(negativeResponse(0, recordTtl = 15, soaMinimum = 900)))
+        assertEquals(60L, DnsPacketParser.extractMinTtlSeconds(negativeResponse(3, recordTtl = 3600, soaMinimum = 3600)))
+    }
+
+    @Test
+    fun serverFailuresAndTruncatedNegativeAnswersAreNotCached() {
+        val nxdomain = negativeResponse(3, recordTtl = 60, soaMinimum = 60)
+        assertEquals(0L, DnsPacketParser.extractMinTtlSeconds(negativeResponse(2, recordTtl = 60, soaMinimum = 60)))
+        for (length in 12 until nxdomain.size) {
+            assertEquals(0L, DnsPacketParser.extractMinTtlSeconds(nxdomain.copyOf(length)))
+        }
+    }
+
     @Test
     fun buildServFailSetsQrAndRcode2() {
         val query = buildDnsQuery(0x7788, "discord.com")

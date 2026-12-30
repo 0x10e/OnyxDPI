@@ -10,8 +10,11 @@ import com.onyxdpi.app.data.SettingsRepository
 import com.onyxdpi.app.model.TunnelStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
@@ -22,9 +25,22 @@ class OnyxQuickTileService : TileService() {
 
     private val tileScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    private var stateJob: Job? = null
+
     override fun onStartListening() {
         super.onStartListening()
-        syncTileUi()
+        stateJob?.cancel()
+        stateJob = tileScope.launch(Dispatchers.Main) {
+            TunnelController.state
+                .map { it.status }
+                .distinctUntilChanged()
+                .collect { syncTileUi() }
+        }
+    }
+
+    override fun onStopListening() {
+        stateJob?.cancel()
+        super.onStopListening()
     }
 
     override fun onClick() {

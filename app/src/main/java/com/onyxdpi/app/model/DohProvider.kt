@@ -10,25 +10,26 @@ enum class DohProvider(
     val subtitle: String,
     val endpoints: List<String>,
 ) {
-    AUTO_FAILOVER(
-        id = "auto",
-        displayName = "Otomatik (Cloudflare + AdGuard + Google)",
-        subtitle = "En hızlı şifreli DNS, engelde otomatik yedek geçiş",
-        endpoints = listOf(
-            "https://1.1.1.1/dns-query",
-            "https://94.140.14.14/dns-query",
-            "https://8.8.8.8/dns-query",
-            "https://1.0.0.1/dns-query"
-        )
-    ),
     CLOUDFLARE(
         id = "cloudflare",
         displayName = "Cloudflare DoH (1.1.1.1)",
-        subtitle = "Yüksek hız, sıfır DNS yönlendirmesi",
+        subtitle = "Varsayılan · Yalnızca Cloudflare, 4 yedek adres",
         endpoints = listOf(
             "https://1.1.1.1/dns-query",
             "https://1.0.0.1/dns-query",
-            "https://94.140.14.14/dns-query"
+            "https://162.159.36.1/dns-query",
+            "https://162.159.46.1/dns-query"
+        )
+    ),
+    AUTO_FAILOVER(
+        id = "auto",
+        displayName = "Otomatik (Cloudflare + AdGuard + Google)",
+        subtitle = "Önce Cloudflare, engelde otomatik yedek geçiş",
+        endpoints = listOf(
+            "https://1.1.1.1/dns-query",
+            "https://1.0.0.1/dns-query",
+            "https://94.140.14.14/dns-query",
+            "https://8.8.8.8/dns-query"
         )
     ),
     ADGUARD(
@@ -64,6 +65,6 @@ enum class DohProvider(
 
     companion object {
         fun fromId(id: String?): DohProvider =
-            entries.firstOrNull { it.id == id } ?: AUTO_FAILOVER
+            entries.firstOrNull { it.id == id } ?: CLOUDFLARE
     }
 }

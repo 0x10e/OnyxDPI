@@ -10,6 +10,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.ByteArrayOutputStream
 import java.net.DatagramPacket
 import java.net.DatagramSocket
@@ -23,8 +24,8 @@ import javax.net.ssl.HttpsURLConnection
 
 /**
  * Local UDP DNS server that translates intercepted UDP/53 queries into encrypted
- * RFC 8484 DNS-over-HTTPS (DoH) requests with IP-SAN failover and Yandex alt-port
- * 77.88.88.8:1253 emergency fallback. Completely eliminates Turkish ISP DNS hijacking.
+ * RFC 8484 DNS-over-HTTPS (DoH) requests with IP-SAN failover. Queries never leave the
+ * device unencrypted: if every endpoint fails the client gets SERVFAIL.
  */
 class LocalDohProxy(
     private val provider: DohProvider,
@@ -38,6 +39,7 @@ class LocalDohProxy(
     private val concurrencyLimit = Semaphore(permits = 48)
     private val preferredEndpointIdx = AtomicInteger(0)
     private val resolvedCount = AtomicLong(0L)
+    private val consecutiveFailures = AtomicInteger(0)
 
     @Volatile
     private var socket: DatagramSocket? = null
@@ -50,6 +52,9 @@ class LocalDohProxy(
 
     val queriesResolved: Long
         get() = resolvedCount.get()
+
+    val isFailing: Boolean
+        get() = consecutiveFailures.get() >= FAILING_THRESHOLD
 
     fun start(): Int {
         stop()
@@ -78,19 +83,27 @@ class LocalDohProxy(
                 val clientPort = packet.port
 
                 newScope.launch {
-                    concurrencyLimit.withPermit {
-                        val reply = resolveQuery(queryBytes)
-                        if (reply != null && !udpSocket.isClosed) {
-                            try {
-                                val outPacket = DatagramPacket(reply, reply.size, clientAddress, clientPort)
-                                synchronized(udpSocket) {
-                                    if (!udpSocket.isClosed) {
-                                        udpSocket.send(outPacket)
-                                    }
+                    // The deadline also covers waiting for a permit, so stale queries cannot pile up
+                    val answer = withTimeoutOrNull(QUERY_DEADLINE_MS) {
+                        concurrencyLimit.withPermit { resolveQuery(newScope, queryBytes) }
+                    }
+                    if (answer != null) {
+                        resolvedCount.incrementAndGet()
+                        consecutiveFailures.set(0)
+                    } else {
+                        consecutiveFailures.incrementAndGet()
+                    }
+                    val reply = answer ?: DnsPacketParser.buildServFailResponse(queryBytes)
+                    if (reply != null && !udpSocket.isClosed) {
+                        try {
+                            val outPacket = DatagramPacket(reply, reply.size, clientAddress, clientPort)
+                            synchronized(udpSocket) {
+                                if (!udpSocket.isClosed) {
+                                    udpSocket.send(outPacket)
                                 }
-                            } catch (_: Exception) {
-                                // Socket may have closed during stop
                             }
+                        } catch (_: Exception) {
+                            // Socket may have closed during stop
                         }
                     }
                 }
@@ -101,8 +114,11 @@ class LocalDohProxy(
         return udpSocket.localPort
     }
 
-    fun clearCache() {
+    /** Forgets everything learned on the previous network. */
+    fun onNetworkChanged() {
         cache.clear()
+        preferredEndpointIdx.set(0)
+        consecutiveFailures.set(0)
     }
 
     fun stop() {
@@ -117,14 +133,13 @@ class LocalDohProxy(
         cache.clear()
     }
 
-    private fun resolveQuery(query: ByteArray): ByteArray? {
+    private suspend fun resolveQuery(attemptScope: CoroutineScope, query: ByteArray): ByteArray? {
         val now = System.currentTimeMillis()
         val key = DnsPacketParser.extractQueryKey(query)
         if (key != null) {
             val cached = cache[key]
             if (cached != null) {
                 if (cached.expiresAtMs > now) {
-                    resolvedCount.incrementAndGet()
                     return DnsPacketParser.rewriteTransactionId(cached.response, query)
                 } else {
                     cache.remove(key)
@@ -135,27 +150,14 @@ class LocalDohProxy(
         val endpoints = provider.endpoints
         val startIdx = preferredEndpointIdx.get().coerceIn(0, endpoints.lastIndex)
 
-        for (offset in endpoints.indices) {
-            val idx = (startIdx + offset) % endpoints.size
-            val endpoint = endpoints[idx]
-            val response = queryDohEndpoint(endpoint, query)
-            if (response != null && response.size >= 12) {
-                preferredEndpointIdx.set(idx)
-                resolvedCount.incrementAndGet()
-                cacheResponse(key, response, now)
-                return response
-            }
-        }
+        val order = endpoints.indices.map { (startIdx + it) % endpoints.size }
 
-        // Last-resort alt-port UDP DNS fallback (Yandex 77.88.88.8:1253 — GoodbyeDPI-Turkey standard)
-        val fallback = queryAltPortUdp(query, FALLBACK_DNS_HOST, FALLBACK_DNS_PORT)
-        if (fallback != null && fallback.size >= 12) {
-            resolvedCount.incrementAndGet()
-            cacheResponse(key, fallback, now)
-            return fallback
-        }
-
-        return DnsPacketParser.buildServFailResponse(query)
+        val (idx, response) = raceEndpoints(attemptScope, order, HEDGE_DELAY_MS) {
+            queryDohEndpoint(endpoints[it], query)
+        } ?: return null
+        preferredEndpointIdx.set(idx)
+        cacheResponse(key, response, now)
+        return response
     }
 
     private fun cacheResponse(
@@ -183,6 +185,7 @@ class LocalDohProxy(
 
     private fun queryDohEndpoint(endpointUrl: String, query: ByteArray): ByteArray? {
         var conn: HttpsURLConnection? = null
+        var reusable = false
         return try {
             conn = (URL(endpointUrl).openConnection() as HttpsURLConnection).apply {
                 requestMethod = "POST"
@@ -204,12 +207,13 @@ class LocalDohProxy(
                     val out = ByteArrayOutputStream()
                     val chunk = ByteArray(1024)
                     var n = input.read(chunk)
-                    while (n != -1) {
+                    while (n != -1 && out.size() <= MAX_DNS_PACKET_SIZE) {
                         out.write(chunk, 0, n)
-                        if (out.size() > MAX_DNS_PACKET_SIZE) break
                         n = input.read(chunk)
                     }
-                    out.toByteArray()
+                    reusable = n == -1
+                    // Never hand out (or cache) a truncated answer
+                    out.toByteArray().takeIf { it.size in 12..MAX_DNS_PACKET_SIZE }
                 }
             } else {
                 null
@@ -218,24 +222,8 @@ class LocalDohProxy(
             Log.d(TAG, "DoH endpoint failed ($endpointUrl): ${e.message}")
             null
         } finally {
-            conn?.disconnect()
-        }
-    }
-
-    private fun queryAltPortUdp(query: ByteArray, host: String, port: Int): ByteArray? {
-        return try {
-            DatagramSocket().use { s ->
-                s.soTimeout = 2500
-                val addr = InetAddress.getByName(host)
-                s.send(DatagramPacket(query, query.size, addr, port))
-                val buf = ByteArray(MAX_DNS_PACKET_SIZE)
-                val resp = DatagramPacket(buf, buf.size)
-                s.receive(resp)
-                resp.data.copyOf(resp.length)
-            }
-        } catch (e: Exception) {
-            Log.d(TAG, "Alt-port UDP fallback failed ($host:$port): ${e.message}")
-            null
+            // A fully read connection goes back to the keep-alive pool and saves the next TLS handshake
+            if (!reusable) conn?.disconnect()
         }
     }
 
@@ -243,7 +231,8 @@ class LocalDohProxy(
         private const val TAG = "OnyxDPI-DoH"
         private const val MAX_DNS_PACKET_SIZE = 4096
         private const val MAX_CACHE_ENTRIES = 512
-        private const val FALLBACK_DNS_HOST = "77.88.88.8"
-        private const val FALLBACK_DNS_PORT = 1253
+        private const val HEDGE_DELAY_MS = 500L
+        private const val QUERY_DEADLINE_MS = 5000L
+        private const val FAILING_THRESHOLD = 3
     }
 }

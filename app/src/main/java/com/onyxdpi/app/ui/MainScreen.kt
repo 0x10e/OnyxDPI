@@ -45,8 +45,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AutoFixHigh
-import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.SignalCellularAlt
@@ -228,7 +228,7 @@ fun MainScreen(
 
                     MinimalIconButton(
                         onClick = onOpenGuides,
-                        contentDescription = "Cihaz ve İkon Rehberi"
+                        contentDescription = s.deviceGuideTitle
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.VerifiedUser,
@@ -281,7 +281,7 @@ fun MainScreen(
                             )
                         }
                         Icon(
-                            imageVector = Icons.Rounded.ChevronRight,
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                             contentDescription = null,
                             tint = OnyxColors.ActiveEmerald,
                             modifier = Modifier.size(18.dp)
@@ -381,6 +381,48 @@ fun MainScreen(
                             fontSize = 12.sp,
                             color = OnyxColors.TextPrimary
                         )
+                    }
+                }
+            }
+
+            AnimatedVisibility(
+                visible = isConnected && tunnelState.dnsFailing && networkType != ActiveNetworkType.NONE,
+                enter = fadeIn(),
+                exit = fadeOut()
+            ) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 12.dp)
+                        .clickable(onClick = onOpenSettings),
+                    shape = RoundedCornerShape(14.dp),
+                    color = OnyxColors.SurfaceCard,
+                    border = BorderStroke(1.dp, OnyxColors.ConnectingAmber.copy(alpha = 0.45f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.WarningAmber,
+                            contentDescription = null,
+                            tint = OnyxColors.ConnectingAmber,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column {
+                            Text(
+                                text = s.dnsWarnTitle,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = OnyxColors.TextPrimary
+                            )
+                            Text(
+                                text = s.dnsWarnBody,
+                                fontSize = 12.sp,
+                                color = OnyxColors.TextSecondary
+                            )
+                        }
                     }
                 }
             }
@@ -511,7 +553,7 @@ fun MainScreen(
                         AppFilterMode.EXCLUDE_SELECTED -> String.format(s.scopeExcludeFormat, settings.selectedPackages.size)
                     }
                     val filterSummary = if (settings.websiteFilterMode != WebsiteFilterMode.ALL_SITES && settings.customWebsites.isNotEmpty()) {
-                        "$appPart · ${settings.customWebsites.size} site"
+                        "$appPart · ${s.websitesTitle}: ${settings.customWebsites.size}"
                     } else {
                         appPart
                     }
@@ -579,7 +621,7 @@ fun MainScreen(
                         }
                     }
                     Icon(
-                        imageVector = Icons.Rounded.ChevronRight,
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                         contentDescription = null,
                         tint = OnyxColors.TextMuted,
                         modifier = Modifier.size(18.dp)
@@ -954,7 +996,7 @@ private fun QuickActionRow(
             )
             Spacer(modifier = Modifier.width(6.dp))
             Icon(
-                imageVector = Icons.Rounded.ChevronRight,
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                 contentDescription = null,
                 tint = OnyxColors.TextMuted,
                 modifier = Modifier.size(18.dp)

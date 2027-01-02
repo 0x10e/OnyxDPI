@@ -11,7 +11,7 @@
 <br />
 
 ![Android](https://img.shields.io/badge/Android-8.0%20%2F%209.0%2B%20(API%2026--37)-10B981?style=flat-square&logo=android&logoColor=white)
-![Release](https://img.shields.io/github/v/release/0x10e/OnyxDPI?style=flat-square&color=10B981&label=%C3%9Altima%20Versi%C3%B3n)
+![Release](https://img.shields.io/github/v/release/OxelDev/OnyxDPI?style=flat-square&color=10B981&label=%C3%9Altima%20Versi%C3%B3n)
 ![Size](https://img.shields.io/badge/APK-2.5%20MB-18181B?style=flat-square)
 ![Languages](https://img.shields.io/badge/Idiomas-10%20%2B%20Auto-18181B?style=flat-square)
 ![Theme](https://img.shields.io/badge/Tema-Oscuro%20OLED%20%7C%20Claro-18181B?style=flat-square)
@@ -19,7 +19,7 @@
 
 <br />
 
-**[Descargar Último APK (GitHub Releases)](https://github.com/0x10e/OnyxDPI/releases/latest)**
+**[Descargar Último APK (GitHub Releases)](https://github.com/OxelDev/OnyxDPI/releases/latest)**
 
 <br />
 
@@ -67,7 +67,7 @@ Aprovecha la interfaz local `VpnService` (TUN) de Android únicamente dentro del
 
 ## Instalación y Aviso de Google Play Protect
 
-1. Descarga `OnyxDPI-vX.Y.Z-universal.apk` desde [GitHub Releases](https://github.com/0x10e/OnyxDPI/releases/latest) (~2.5 MB).
+1. Descarga `OnyxDPI-vX.Y.Z-universal.apk` desde [GitHub Releases](https://github.com/OxelDev/OnyxDPI/releases/latest) (~2.5 MB).
 2. Abre el archivo APK e instálalo.
 
 > **¿Por qué puede aparecer un aviso de Google Play Protect?**

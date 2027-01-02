@@ -21,4 +21,4 @@ jobs:
             echo '::error::Profil deposunda Actions yazma izni olan PROFILE_REFRESH_TOKEN depo sırrını ekleyin.'
             exit 1
           fi
-          gh api --method POST repos/0x10e/0x10e/actions/workflows/profile-stats.yml/dispatches -f ref=main
+          gh api --method POST repos/OxelDev/OxelDev/actions/workflows/profile-stats.yml/dispatches -f ref=main

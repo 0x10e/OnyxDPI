@@ -41,12 +41,12 @@ class SemVerComparatorTest {
 
     @Test
     fun parsesZeroRateLimitLatestWebFallbackJson() {
-        val sample = """{"id":477926859,"tag_name":"v1.0.9","update_url":"/0x10e/OnyxDPI/releases/tag/v1.0.9"}"""
+        val sample = """{"id":477926859,"tag_name":"v1.0.9","update_url":"/OxelDev/OnyxDPI/releases/tag/v1.0.9"}"""
         val info = GitHubUpdateChecker.parseLatestWebJson(sample)
         assertNotNull(info)
         assertEquals("v1.0.9", info!!.tagName)
         assertEquals(
-            "https://github.com/0x10e/OnyxDPI/releases/download/v1.0.9/OnyxDPI-v1.0.9-universal.apk",
+            "https://github.com/OxelDev/OnyxDPI/releases/download/v1.0.9/OnyxDPI-v1.0.9-universal.apk",
             info.apkDownloadUrl
         )
         assertNull(GitHubUpdateChecker.parseLatestWebJson("{}"))

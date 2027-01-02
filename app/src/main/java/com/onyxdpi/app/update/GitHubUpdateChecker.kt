@@ -68,7 +68,7 @@ sealed class ApkDownloadState {
  */
 object GitHubUpdateChecker {
 
-    const val REPO_OWNER = "0x10e"
+    const val REPO_OWNER = "OxelDev"
     const val REPO_NAME = "OnyxDPI"
     const val RELEASES_PAGE_URL = "https://github.com/$REPO_OWNER/$REPO_NAME/releases"
     // GitHub's number of the repository. It stays the same when the owner is renamed, and nobody else can get it.

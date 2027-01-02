@@ -11,7 +11,7 @@
 <br />
 
 ![Android](https://img.shields.io/badge/Android-8.0%20%2F%209.0%2B%20(API%2026--37)-10B981?style=flat-square&logo=android&logoColor=white)
-![Release](https://img.shields.io/github/v/release/0x10e/OnyxDPI?style=flat-square&color=10B981&label=Son%20S%C3%BCr%C3%BCm)
+![Release](https://img.shields.io/github/v/release/OxelDev/OnyxDPI?style=flat-square&color=10B981&label=Son%20S%C3%BCr%C3%BCm)
 ![Size](https://img.shields.io/badge/APK-2.5%20MB-18181B?style=flat-square)
 ![Languages](https://img.shields.io/badge/Dil-10%20Dil%20%2B%20Otomatik-18181B?style=flat-square)
 ![Theme](https://img.shields.io/badge/Tema-Koyu%20OLED%20%7C%20A%C3%A7%C4%B1k-18181B?style=flat-square)
@@ -19,7 +19,7 @@
 
 <br />
 
-**[Son Sürüm APK'yı İndir (GitHub Releases)](https://github.com/0x10e/OnyxDPI/releases/latest)**
+**[Son Sürüm APK'yı İndir (GitHub Releases)](https://github.com/OxelDev/OnyxDPI/releases/latest)**
 
 <br />
 
@@ -100,7 +100,7 @@ flowchart LR
 
 ## Kurulum ve Google Play Protect Hakkında
 
-1. [GitHub Releases](https://github.com/0x10e/OnyxDPI/releases/latest) sayfasından `OnyxDPI-vX.Y.Z-universal.apk` dosyasını indir (`arm64-v8a`, `armeabi-v7a`, `x86_64` tek pakette, ~2.5 MB).
+1. [GitHub Releases](https://github.com/OxelDev/OnyxDPI/releases/latest) sayfasından `OnyxDPI-vX.Y.Z-universal.apk` dosyasını indir (`arm64-v8a`, `armeabi-v7a`, `x86_64` tek pakette, ~2.5 MB).
 2. APK'yı açıp kurulumu onayla.
 
 > **Google Play Protect Uyarısı Neden Çıkabilir?**

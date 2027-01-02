@@ -2,7 +2,7 @@
 
 ## 2027-01-02
 
-- **v1.0.15** The app looks up new versions by the number of the repository at GitHub, so updates keep arriving when the account is renamed.
+- **v1.0.15** The app looks up new versions by the number of the repository at GitHub, because the account is called OxelDev now. All links use the new name.
 - OnyxDPI is now released under the MIT License. The bundled components keep their own licenses.
 
 ## 2026-12-30

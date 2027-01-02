@@ -91,3 +91,9 @@ Requirements: **JDK 17+**, **Android SDK** (`compileSdk 37`, `minSdk 26`, NDK `2
 - **[ByeDPI (ciadpi)](https://github.com/hufrea/byedpi)** — MIT License
 - **[hev-socks5-tunnel](https://github.com/heiher/hev-socks5-tunnel)** (`hev-task-system`, `libyaml`) — MIT License
 - **lwIP** — BSD License
+
+---
+
+## License
+
+OnyxDPI is released under the [MIT License](LICENSE). The components above keep their own licenses.

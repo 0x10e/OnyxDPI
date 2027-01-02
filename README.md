@@ -137,3 +137,9 @@ Sürüm imza anahtarı (`ONYX_KEYSTORE_PATH`, `ONYX_KEYSTORE_PASSWORD`, `ONYX_KE
 - **[ByeDPI (ciadpi)](https://github.com/hufrea/byedpi)** — MIT Lisansı
 - **[hev-socks5-tunnel](https://github.com/heiher/hev-socks5-tunnel)** (`hev-task-system`, `libyaml`) — MIT Lisansı
 - **lwIP** — BSD Lisansı
+
+---
+
+## Lisans
+
+OnyxDPI, [MIT Lisansı](LICENSE) ile yayımlanır. Yukarıdaki bileşenler kendi lisanslarını korur.

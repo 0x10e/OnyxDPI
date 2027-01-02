@@ -1,5 +1,9 @@
 # Değişiklik Günlüğü
 
+## 2027-01-02
+
+- OnyxDPI is now released under the MIT License. The bundled components keep their own licenses.
+
 ## 2026-12-30
 
 - **v1.0.14 Cloudflare DNS and reliability fixes**

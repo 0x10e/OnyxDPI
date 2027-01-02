@@ -71,7 +71,8 @@ object GitHubUpdateChecker {
     const val REPO_OWNER = "0x10e"
     const val REPO_NAME = "OnyxDPI"
     const val RELEASES_PAGE_URL = "https://github.com/$REPO_OWNER/$REPO_NAME/releases"
-    private const val RELEASES_API_URL = "https://api.github.com/repos/$REPO_OWNER/$REPO_NAME/releases?per_page=8"
+    // GitHub's number of the repository. It stays the same when the owner is renamed, and nobody else can get it.
+    private const val RELEASES_API_URL = "https://api.github.com/repositories/1492172065/releases?per_page=8"
     private const val LATEST_WEB_JSON_URL = "https://github.com/$REPO_OWNER/$REPO_NAME/releases/latest"
 
     suspend fun checkForUpdates(

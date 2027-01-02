@@ -2,6 +2,7 @@
 
 ## 2027-01-02
 
+- The app looks up new versions by the number of the repository at GitHub, so updates keep arriving when the account is renamed.
 - OnyxDPI is now released under the MIT License. The bundled components keep their own licenses.
 
 ## 2026-12-30
